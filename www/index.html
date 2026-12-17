@@ -6,205 +6,230 @@
   <title>FluteEcho</title>
   <style>
     :root {
-      --bg:#0b0f17;--panel:#0f172a;--card-bg:rgba(15,23,42,.65);--text:#e5e7eb;
+      --bg:#0b0f17;--card-bg:rgba(15,23,42,.65);--text:#e5e7eb;
       --muted:#94a3b8;--border:rgba(255,255,255,.10);--ok:#22c55e;--danger:#ef4444;
-      --accent:#3b82f6;--warn:#f59e0b;--shadow:0 12px 32px rgba(0,0,0,.45);
+      --accent:#3b82f6;--ice:#38bdf8;--shadow:0 12px 32px rgba(0,0,0,.45);
       --canvas-bg:#090e1a;--grad1:rgba(96,165,250,.20);--grad2:rgba(34,197,94,.14);
-      --seg-active-bg:rgba(59,130,246,.18);--seg-active-border:rgba(59,130,246,.5);--seg-active-text:#93c5fd;
+      --chip-bg:rgba(255,255,255,.06);
+      --sel-bg:rgba(59,130,246,.18);--sel-border:rgba(59,130,246,.55);--sel-text:#93c5fd;
     }
     [data-theme="light"] {
-      --bg:#f1f5f9;--panel:#e2e8f0;--card-bg:rgba(255,255,255,.82);--text:#1e293b;
+      --bg:#f1f5f9;--card-bg:rgba(255,255,255,.85);--text:#1e293b;
       --muted:#64748b;--border:rgba(0,0,0,.12);--shadow:0 8px 24px rgba(0,0,0,.12);
       --canvas-bg:#dde4ef;--grad1:rgba(59,130,246,.08);--grad2:rgba(34,197,94,.06);
-      --seg-active-bg:rgba(59,130,246,.12);--seg-active-border:rgba(59,130,246,.5);--seg-active-text:#1d4ed8;
+      --chip-bg:rgba(0,0,0,.04);
+      --sel-bg:rgba(59,130,246,.12);--sel-border:rgba(59,130,246,.5);--sel-text:#1d4ed8;
     }
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0;}
     body{
-      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
-      color:var(--text);
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--text);
       background:radial-gradient(1200px 700px at 50% -20%,var(--grad1),transparent 55%),
                  radial-gradient(900px 500px at 20% 120%,var(--grad2),transparent 55%),var(--bg);
       min-height:100dvh;overflow-x:hidden;
     }
+    button{font-family:inherit;color:inherit;}
+    button:active{transform:translateY(1px);}
     .wrap{
-      min-height:100dvh;
-      padding:max(20px,env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));
+      min-height:100dvh;padding:max(20px,env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
       display:flex;flex-direction:column;gap:10px;max-width:480px;margin:0 auto;
     }
+    .toprow{display:flex;align-items:center;gap:8px;}
+    .spacer{flex:1;}
     .badge{
       display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;
-      background:rgba(255,255,255,.06);border:1px solid var(--border);
-      color:var(--muted);font-size:12px;white-space:nowrap;flex-shrink:0;
+      background:var(--chip-bg);border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:nowrap;
     }
-    [data-theme="light"] .badge{background:rgba(0,0,0,.04);}
-    .badge.ok{border-color:rgba(34,197,94,.35);color:#15803d;}
-    .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:rgba(148,163,184,.45);}
+    .badge.err{border-color:rgba(239,68,68,.45);color:#fca5a5;}
+    .badge[hidden]{display:none;}
+    .dot{width:8px;height:8px;border-radius:50%;background:rgba(148,163,184,.45);}
     .dot.live{background:var(--ok);box-shadow:0 0 0 3px rgba(34,197,94,.2);}
-    .toprow{display:flex;align-items:center;gap:8px;flex-shrink:0;}
-    .spacer{flex:1;}
     .icon-btn{
-      width:36px;height:36px;border-radius:10px;border:1px solid var(--border);
-      background:rgba(255,255,255,.06);color:var(--muted);
-      display:flex;align-items:center;justify-content:center;
-      cursor:pointer;touch-action:manipulation;flex-shrink:0;
+      width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--chip-bg);color:var(--muted);
+      display:flex;align-items:center;justify-content:center;cursor:pointer;
     }
-    [data-theme="light"] .icon-btn{background:rgba(0,0,0,.04);}
     .icon-btn svg{width:16px;height:16px;stroke:currentColor;stroke-width:2;fill:none;}
-    .icon-btn:active{transform:translateY(1px);}
+    .card{background:var(--card-bg);border:1px solid var(--border);border-radius:18px;padding:12px 14px;box-shadow:0 8px 22px rgba(0,0,0,.22);}
+    .card-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+    .hint{font-size:12px;color:var(--muted);line-height:1.45;}
+    .micCard{display:flex;flex-direction:column;gap:10px;}
     .micBtn{
-      width:100%;height:86px;border-radius:20px;border:1px solid var(--border);
+      width:100%;height:68px;border-radius:16px;border:1px solid var(--border);
       background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));
-      box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center;gap:14px;
-      color:var(--text);font-size:15px;font-weight:600;cursor:pointer;touch-action:manipulation;
-      transition:border-color .15s,background .15s;flex-shrink:0;
+      display:flex;align-items:center;justify-content:center;gap:12px;font-size:16px;font-weight:600;cursor:pointer;
     }
-    [data-theme="light"] .micBtn{background:rgba(255,255,255,.85);}
-    .micBtn:active{transform:translateY(1px);}
-    .micBtn.on{border-color:rgba(34,197,94,.42);background:linear-gradient(180deg,rgba(34,197,94,.17),rgba(34,197,94,.04));}
-    .micIcon{width:34px;height:34px;flex-shrink:0;}
-    .ctrl-row{display:flex;align-items:center;gap:8px;flex-shrink:0;}
-    .segmented{display:flex;border-radius:12px;border:1px solid var(--border);overflow:hidden;flex-shrink:0;}
-    .seg-btn{
-      padding:8px 16px;border:none;background:rgba(255,255,255,.04);
-      color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;touch-action:manipulation;
-      transition:background .12s,color .12s;white-space:nowrap;
-    }
-    [data-theme="light"] .seg-btn{background:rgba(0,0,0,.03);}
-    .seg-btn:not(:last-child){border-right:1px solid var(--border);}
-    .seg-btn.active{background:var(--seg-active-bg);color:var(--seg-active-text);}
-    .seg-btn:active{opacity:.8;}
-    .reset-btn{
-      display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:12px;
-      border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.08);color:#fca5a5;
-      font-size:12px;font-weight:500;cursor:pointer;touch-action:manipulation;flex-shrink:0;white-space:nowrap;
-    }
-    [data-theme="light"] .reset-btn{color:#dc2626;background:rgba(239,68,68,.06);}
-    .reset-btn svg{width:14px;height:14px;}
-    .reset-btn:active{transform:translateY(1px);}
-    .card{
-      background:var(--card-bg);border:1px solid var(--border);border-radius:18px;
-      padding:12px 14px;box-shadow:0 8px 22px rgba(0,0,0,.22);flex-shrink:0;
-    }
-    .card-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:10px;}
-    .vu-wrap{height:7px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;border:1px solid rgba(255,255,255,.07);margin-bottom:10px;}
-    [data-theme="light"] .vu-wrap{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.07);}
+    [data-theme="light"] .micBtn{background:#fff;}
+    .micBtn.on{border-color:rgba(34,197,94,.45);background:linear-gradient(180deg,rgba(34,197,94,.17),rgba(34,197,94,.04));}
+    .micIcon{width:28px;height:28px;}
+    .vol-row{display:grid;grid-template-columns:auto 1fr 44px;gap:10px;align-items:center;}
+    .vu-wrap{height:6px;border-radius:999px;background:rgba(127,127,127,.18);overflow:hidden;}
     .vu-bar{height:100%;width:0%;background:linear-gradient(90deg,var(--ok),#86efac);transition:width .06s linear;}
     .vu-bar.clip{background:linear-gradient(90deg,#ef4444,#fca5a5);}
-    .row{display:grid;grid-template-columns:66px 1fr 54px;gap:8px;align-items:center;margin-bottom:8px;}
-    .row:last-of-type{margin-bottom:0;}
-    .label{font-size:12px;color:var(--muted);}
-    .val{font-size:12px;font-variant-numeric:tabular-nums;text-align:right;color:var(--text);}
-    input[type="range"]{width:100%;accent-color:var(--accent);}
-    .preset-hint{margin-top:8px;font-size:11px;color:var(--muted);line-height:1.4;}
-    .spectrum-wrap{position:relative;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.07);margin-bottom:10px;}
-    #specCanvas{display:block;width:100%;height:160px;background:var(--canvas-bg);}
-    .spec-tap-hint{position:absolute;right:6px;bottom:4px;font-size:9px;color:rgba(148,163,184,.4);pointer-events:none;}
-    .anti-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
-    .anti-label{font-size:12px;color:var(--muted);flex:1;}
-    .toggle-btn{
-      padding:5px 12px;border-radius:999px;border:1px solid var(--border);
-      background:rgba(255,255,255,.06);color:var(--muted);font-size:12px;
-      cursor:pointer;touch-action:manipulation;white-space:nowrap;
+    input[type="range"]{width:100%;accent-color:var(--accent);height:32px;}
+    .val{font-size:13px;font-variant-numeric:tabular-nums;text-align:right;}
+    .board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+    .pedal{
+      position:relative;border-radius:16px;border:1px solid var(--border);background:var(--chip-bg);
+      display:flex;flex-direction:column;align-items:stretch;overflow:hidden;transition:border-color .15s,background .15s;
     }
-    [data-theme="light"] .toggle-btn{background:rgba(0,0,0,.04);}
-    .toggle-btn.on{border-color:rgba(59,130,246,.5);background:rgba(59,130,246,.15);color:#93c5fd;}
-    [data-theme="light"] .toggle-btn.on{color:#1d4ed8;background:rgba(59,130,246,.10);}
-    .notches-wrap{display:flex;flex-wrap:wrap;gap:6px;min-height:22px;}
+    .pedal.on{background:linear-gradient(180deg,rgba(59,130,246,.16),rgba(59,130,246,.04));}
+    .pedal.selected{border-color:var(--sel-border);box-shadow:0 0 0 1px var(--sel-border) inset;}
+    .pedal.disabled{opacity:.35;pointer-events:none;}
+    .pedal-body{
+      border:none;background:none;cursor:pointer;padding:10px 6px 4px;text-align:center;
+      display:flex;flex-direction:column;gap:2px;min-height:52px;
+    }
+    .pedal-name{font-size:14px;font-weight:700;}
+    .pedal-sub{font-size:10px;color:var(--muted);overflow-wrap:anywhere;}
+    .pedal-switch{
+      margin:4px auto 10px;width:44px;height:44px;border-radius:50%;cursor:pointer;
+      border:2px solid var(--border);background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.18),rgba(255,255,255,.02));
+      display:flex;align-items:center;justify-content:center;
+    }
+    .pedal-switch .led{width:10px;height:10px;border-radius:50%;background:rgba(148,163,184,.35);}
+    .pedal.on .pedal-switch{border-color:var(--sel-border);}
+    .pedal.on .pedal-switch .led{background:#ef4444;box-shadow:0 0 8px #ef4444;}
+    .board-hint{margin-top:8px;}
+    .panel-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
+    .panel-title{font-size:17px;font-weight:700;flex:1;}
+    .onoff{
+      min-width:96px;height:36px;border-radius:999px;border:1px solid var(--border);background:var(--chip-bg);
+      font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);
+    }
+    .onoff.on{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:#fca5a5;}
+    [data-theme="light"] .onoff.on{color:#b91c1c;}
+    .presets{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px;}
+    .preset{
+      padding:9px 16px;border-radius:999px;border:1px solid var(--border);background:var(--chip-bg);
+      font-size:13px;font-weight:500;cursor:pointer;color:var(--muted);
+    }
+    .preset.active{border-color:var(--sel-border);background:var(--sel-bg);color:var(--sel-text);}
+    .knob{margin-top:12px;}
+    .knob-top{display:flex;align-items:baseline;justify-content:space-between;}
+    .knob-label{font-size:14px;font-weight:600;}
+    .knob-hint{font-size:11px;color:var(--muted);margin-top:-2px;}
+    .freeze-bar{
+      position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;
+      display:grid;grid-template-columns:2fr 1fr;gap:8px;padding:8px;border-radius:20px;
+      background:var(--card-bg);border:1px solid var(--border);box-shadow:var(--shadow);backdrop-filter:blur(8px);
+    }
+    .freeze-bar[hidden]{display:none;}
+    .freeze-btn,.clear-btn{
+      height:64px;border-radius:16px;border:1px solid var(--border);background:var(--chip-bg);
+      font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;
+    }
+    .freeze-btn .led{width:12px;height:12px;border-radius:50%;background:rgba(148,163,184,.35);}
+    .freeze-btn.on{
+      border-color:rgba(56,189,248,.6);color:#bae6fd;
+      background:linear-gradient(180deg,rgba(56,189,248,.28),rgba(56,189,248,.08));animation:pulse 2.4s ease-in-out infinite;
+    }
+    [data-theme="light"] .freeze-btn.on{color:#0369a1;}
+    .freeze-btn.on .led{background:var(--ice);box-shadow:0 0 10px var(--ice);}
+    .freeze-btn:disabled,.clear-btn:disabled{opacity:.4;}
+    @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(56,189,248,.15);}}
+    @media (prefers-reduced-motion:reduce){.freeze-btn.on{animation:none;}}
+    details.card summary{cursor:pointer;list-style:none;font-size:13px;font-weight:600;color:var(--muted);}
+    details.card summary::-webkit-details-marker{display:none;}
+    details.card summary::before{content:"▸ ";}
+    details.card[open] summary::before{content:"▾ ";}
+    details.card[open] summary{margin-bottom:12px;}
+    .set-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+    .set-row .lbl{flex:1;font-size:13px;}
+    .small-btn{
+      padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--chip-bg);
+      color:var(--muted);font-size:12px;cursor:pointer;white-space:nowrap;
+    }
+    .small-btn.on{border-color:var(--sel-border);background:var(--sel-bg);color:var(--sel-text);}
+    .small-btn.danger{border-color:rgba(239,68,68,.35);color:#fca5a5;}
+    [data-theme="light"] .small-btn.danger{color:#dc2626;}
+    .spectrum-wrap{position:relative;border-radius:10px;overflow:hidden;border:1px solid rgba(127,127,127,.15);margin-bottom:10px;}
+    #specCanvas{display:block;width:100%;height:140px;background:var(--canvas-bg);}
+    .spec-tap-hint{position:absolute;right:6px;bottom:4px;font-size:9px;color:rgba(148,163,184,.5);pointer-events:none;}
+    .notches-wrap{display:flex;flex-wrap:wrap;gap:6px;min-height:22px;margin-top:4px;}
     .notch-chip{
       display:inline-flex;align-items:center;gap:5px;padding:4px 8px 4px 10px;border-radius:999px;font-size:11px;
       border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.1);color:#fca5a5;
     }
     .notch-chip.auto{border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.08);color:#fde68a;}
-    .notch-chip button{background:none;border:none;color:inherit;font-size:14px;line-height:1;padding:0 1px;cursor:pointer;opacity:.7;}
-    .notch-chip button:active{opacity:1;}
-    .empty-hint{font-size:11px;color:rgba(148,163,184,.35);font-style:italic;}
-    .log-header{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap;}
-    .log-header .card-title{margin-bottom:0;flex:1;min-width:80px;}
-    #logBody{font-size:10px;color:var(--muted);overflow:visible;white-space:pre;font-family:monospace;margin:0;line-height:1.6;min-height:64px;}
+    [data-theme="light"] .notch-chip{color:#b91c1c;}
+    [data-theme="light"] .notch-chip.auto{color:#92400e;}
+    .notch-chip button{background:none;border:none;font-size:15px;line-height:1;padding:0 2px;cursor:pointer;opacity:.7;}
+    .empty-hint{font-size:11px;color:var(--muted);font-style:italic;opacity:.7;}
+    .log-status{word-break:break-all;margin:-4px 0 12px;}
   </style>
 </head>
 <body>
 <div class="wrap">
   <div class="toprow">
-    <div class="badge" id="liveBadge">
-      <span class="dot" id="liveDot"></span>
-      <span id="liveText">Offline</span>
-    </div>
+    <div class="badge" id="liveBadge"><span class="dot" id="liveDot"></span><span id="liveText">Offline</span></div>
+    <div class="badge" id="notePill" hidden></div>
     <div class="spacer"></div>
     <button class="icon-btn" id="themeToggle" aria-label="Toggle theme">
-      <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      <svg id="themeIcon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+
+  <section class="card micCard">
+    <button class="micBtn" id="micBtn">
+      <svg class="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/><path d="M8 21h8"/>
       </svg>
+      <span id="micBtnLabel">Start</span>
     </button>
-  </div>
-  <button class="micBtn" id="micBtn">
-    <svg class="micIcon" viewBox="0 0 24 24" fill="none">
-      <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <path d="M19 11a7 7 0 0 1-14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <path d="M12 18v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <path d="M8 21h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-    <span id="micBtnLabel">Start</span>
-  </button>
-  <div class="ctrl-row">
-    <div class="spacer"></div>
-    <div class="segmented">
-      <button class="seg-btn active" data-key="sala" id="presetSala">Room</button>
-      <button class="seg-btn" data-key="catedral" id="presetCatedral">Cathedral</button>
+    <div class="vol-row">
+      <label class="hint" for="gain" id="labelGain">Volume</label>
+      <input id="gain" type="range" min="1" max="8" step="0.1"/>
+      <div class="val" id="gainVal"></div>
     </div>
-    <button class="reset-btn" id="resetBtn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-      <span id="resetLabel">Reset</span>
-    </button>
-  </div>
-  <div class="card">
-    <div class="card-title" id="titleControls">Controls</div>
     <div class="vu-wrap"><div id="vuBar" class="vu-bar"></div></div>
-    <div class="row">
-      <label class="label" for="volGain" id="labelVolume">Volume</label>
-      <input id="volGain" type="range" min="1" max="8" step="0.1" value="3.5"/>
-      <div class="val" id="volGainVal">3.5×</div>
+  </section>
+
+  <section class="card">
+    <div class="card-title" id="titlePedals">Pedals</div>
+    <div class="board" id="board" style="margin-top:10px"></div>
+    <p class="hint board-hint" id="boardHint"></p>
+  </section>
+
+  <section class="card" id="panel">
+    <div class="panel-head">
+      <div class="panel-title" id="panelTitle"></div>
+      <button class="onoff" id="panelOnOff" aria-pressed="false"></button>
     </div>
-    <div class="row">
-      <label class="label" for="echoAmt" id="labelEcho">Echo</label>
-      <input id="echoAmt" type="range" min="0" max="1" step="0.01" value="0.25"/>
-      <div class="val" id="echoAmtVal">25%</div>
+    <p class="hint" id="panelDesc"></p>
+    <div class="presets" id="panelPresets"></div>
+    <div id="panelKnobs"></div>
+  </section>
+
+  <details class="card" id="fbCard">
+    <summary id="fbSummary">Anti-Feedback</summary>
+    <div class="set-row">
+      <span class="lbl" id="labelAutoFb">Automatic detection</span>
+      <button class="small-btn" id="autoFbBtn">ON</button>
     </div>
-    <div class="row">
-      <label class="label" for="delayMs" id="labelDelay">Delay</label>
-      <input id="delayMs" type="range" min="50" max="600" step="5" value="180"/>
-      <div class="val" id="delayMsVal">180ms</div>
-    </div>
-    <div class="preset-hint" id="presetHint"></div>
-  </div>
-  <div class="card">
-    <div class="card-title" id="titleAntiFb">Anti-Feedback</div>
     <div class="spectrum-wrap">
       <canvas id="specCanvas"></canvas>
       <span class="spec-tap-hint" id="tapHint">tap to add filter</span>
     </div>
-    <div class="anti-row">
-      <span class="anti-label" id="labelAutoDetect">Auto-detect</span>
-      <button class="toggle-btn" id="autoFbBtn">OFF</button>
+    <div class="knob-top"><span class="knob-label" id="labelSensitivity">Sensitivity</span><span class="val" id="fbThreshVal"></span></div>
+    <input id="fbThresh" type="range" min="-75" max="-20" step="1"/>
+    <div class="notches-wrap" id="notchesWrap"></div>
+  </details>
+
+  <details class="card" id="settingsCard">
+    <summary id="titleSettings">Settings</summary>
+    <div class="set-row">
+      <span class="lbl" id="titleLog">Log to file</span>
+      <button class="small-btn" id="logBtn">OFF</button>
     </div>
-    <div class="anti-row">
-      <label class="anti-label" for="fbThresh" id="labelSensitivity">Sensitivity</label>
-      <input id="fbThresh" type="range" min="-75" max="-20" step="1" value="-48" style="width:110px;"/>
-      <span class="val" id="fbThreshVal" style="width:46px">-48dB</span>
-    </div>
-    <div class="notches-wrap" id="notchesWrap">
-      <span class="empty-hint" id="noFiltersHint">No active filters</span>
-    </div>
-  </div>
-  <div class="card">
-    <div class="log-header">
-      <div class="card-title" id="titleLog">Frequency log</div>
-      <button class="toggle-btn" id="logEnableBtn">OFF</button>
-      <button class="toggle-btn" id="logPauseBtn">Pause</button>
-      <button class="toggle-btn" id="logCopyBtn">Copy</button>
-      <button class="toggle-btn" id="logClearBtn">Clear</button>
-    </div>
-    <pre id="logBody">—</pre>
+    <p class="hint log-status" id="logStatus"></p>
+    <div class="knob-top"><span class="knob-label" id="labelTrackGate">Synth gate</span><span class="val" id="trackGateVal"></span></div>
+    <input id="trackGate" type="range" min="-60" max="-15" step="1"/>
+    <p class="hint" id="trackGateHint" style="margin-bottom:14px"></p>
+    <button class="small-btn danger" id="resetBtn">Reset</button>
+  </details>
+
+  <div class="freeze-bar" id="freezeBar" hidden>
+    <button class="freeze-btn" id="freezeBtn" aria-pressed="false"><span class="led"></span><span id="freezeLabel">Freeze</span></button>
+    <button class="clear-btn" id="clearBtn">Clear</button>
   </div>
 </div>
 <script>
@@ -213,63 +238,207 @@
 const LANG=navigator.language?.toLowerCase().startsWith("es")?"es":"en";
 const T=({
   es:{
-    offline:"Offline",live:"Live",start:"Iniciar",stop:"Detener",
-    controls:"Controles",volume:"Volumen",echo:"Eco",delay:"Delay",
-    antiFb:"Anti-Acople",autoDetect:"Auto-detección",sensitivity:"Sensibilidad",
-    noFilters:"Sin filtros activos",tapFilter:"toca para filtrar",
-    freqLog:"Log de frecuencias",
-    pause:"Pausar",resume:"Reanudar",copy:"Copiar",clear:"Limpiar",
-    noData:"Sin datos aún…",logDisabled:"Log desactivado",reset:"Reset",
-    micReady:"Mic activo — eco listo",micCompat:"Mic activo (modo compat.)",
-    autoFilterMsg:(loc,hz)=>`Auto-filtro (${loc}): ${hz}Hz`,
-    locHigh:"alta",locMid:"media",
-    logCopied:"Log copiado",logCopyErr:"Error copiando log",
-    hints:{sala:"Sala: eco corto, natural (ideal para práctica).",catedral:"Catedral: eco largo y amplio. Cuidado con acoples."},
-    presets:{sala:"Sala",catedral:"Catedral"},
+    offline:"Offline",live:"En vivo",start:"Iniciar",stop:"Detener",micError:"Error de micrófono",compat:"modo compat.",
+    volume:"Volumen",pedals:"Pedales",
+    boardHint:"Tocá un pedal para ver sus controles. El botón redondo lo prende o apaga. Podés combinar varios.",
+    on:"Encendido",off:"Apagado",freeze:"Congelar",freezeMore:"Congelar +",clear:"Soltar",
+    fbSummary:(auto,n)=>`Anti-acople · ${auto?"automático":"apagado"}${n?` · ${n} ${n===1?"filtro":"filtros"}`:""}`,
+    autoFb:"Detección automática",sensitivity:"Sensibilidad",noFilters:"Sin filtros activos",tapFilter:"tocá para filtrar",
+    settings:"Ajustes",logToFile:"Log de depuración a archivo",synthGate:"Umbral del pedal Cuerdas",
+    synthGateHint:"Subilo si Cuerdas se dispara solo con el sonido del parlante.",
+    reset:"Restaurar valores de fábrica",resetConfirm:"¿Volver todos los pedales y ajustes a sus valores iniciales?",
+    logOff:"Guarda frecuencias, acoples detectados y filtros en la carpeta Descargas.",
+    logOn:f=>`Escribiendo en ${f}`,logErr:m=>`No se pudo escribir el log: ${m}`,
+    logWeb:"En navegador: el log se descarga como archivo al apagarlo.",
+    compatHint:"Este dispositivo sólo soporta el pedal Eco.",
+    pedalNames:{
+      echo:["Eco","repeticiones"],shimmer:["Shimmer","reverb celestial"],swell:["Swell","entrada suave"],
+      sub:["Grave","octava abajo"],strings:["Cuerdas","te acompaña"],pad:["Pad","congelar sonido"],
+    },
+    pedalDesc:{
+      echo:"Repite lo que tocás, como en una sala grande. Elegí un ambiente o ajustalo a mano.",
+      shimmer:"Reverb larga que suma una octava arriba en la cola: suena como cuerdas o un coro de fondo.",
+      swell:"Cada nota entra despacio, como un arco de violín, sin el golpe de aire del comienzo.",
+      sub:"Agrega la misma nota una octava más grave debajo de la flauta, para dar cuerpo.",
+      strings:"Escucha la nota que tocás y la acompaña con cello y violines sintetizados.",
+      pad:"Con el pedal encendido aparece abajo el botón Congelar: graba el último segundo y medio y lo deja sonando de fondo mientras seguís tocando. Tocalo otra vez para sumar otra capa. Soltar lo apaga de a poco.",
+    },
+    presets:{
+      echo:{room:"Sala",cathedral:"Catedral",canyon:"Cañón"},
+      shimmer:{soft:"Suave",heavenly:"Celestial",endless:"Infinito"},
+      swell:{quick:"Rápida",bowed:"Violín",slow:"Muy lenta"},
+      sub:{subtle:"Sutil",strong:"Fuerte"},
+      strings:{cello:"Cello",ensemble:"Orquesta",violins:"Violines"},
+    },
+    knobs:{
+      echo:{mix:["Cantidad","Cuánto se escucha el eco"],time:["Distancia","Tiempo entre cada repetición"],repeats:["Repeticiones","Cuántas veces se repite antes de apagarse"]},
+      shimmer:{amount:["Cantidad","Cuánto se escucha la reverb"],decay:["Duración","Cuánto tarda en apagarse la cola"]},
+      swell:{attack:["Entrada","Cuánto tarda cada nota en llegar a su volumen"]},
+      sub:{amount:["Cantidad","Volumen de la octava grave"]},
+      strings:{cello:["Cello","Volumen del cello (dos octavas abajo)"],violin:["Violines","Volumen de los violines (una octava abajo)"]},
+      pad:{volume:["Volumen","Volumen del sonido congelado"]},
+    },
+    noteNames:["Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"],
   },
   en:{
-    offline:"Offline",live:"Live",start:"Start",stop:"Stop",
-    controls:"Controls",volume:"Volume",echo:"Echo",delay:"Delay",
-    antiFb:"Anti-Feedback",autoDetect:"Auto-detect",sensitivity:"Sensitivity",
-    noFilters:"No active filters",tapFilter:"tap to add filter",
-    freqLog:"Frequency log",
-    pause:"Pause",resume:"Resume",copy:"Copy",clear:"Clear",
-    noData:"No data yet…",logDisabled:"Log disabled",reset:"Reset",
-    micReady:"Mic active — echo ready",micCompat:"Mic active (compat mode)",
-    autoFilterMsg:(loc,hz)=>`Auto-filter (${loc}): ${hz}Hz`,
-    locHigh:"high",locMid:"mid",
-    logCopied:"Log copied",logCopyErr:"Error copying log",
-    hints:{sala:"Room: short echo, natural (ideal for practice).",catedral:"Cathedral: long echo. Watch for feedback."},
-    presets:{sala:"Room",catedral:"Cathedral"},
+    offline:"Offline",live:"Live",start:"Start",stop:"Stop",micError:"Mic error",compat:"compat mode",
+    volume:"Volume",pedals:"Pedals",
+    boardHint:"Tap a pedal to see its controls. The round button turns it on or off. You can combine several.",
+    on:"On",off:"Off",freeze:"Freeze",freezeMore:"Freeze +",clear:"Release",
+    fbSummary:(auto,n)=>`Anti-feedback · ${auto?"automatic":"off"}${n?` · ${n} ${n===1?"filter":"filters"}`:""}`,
+    autoFb:"Automatic detection",sensitivity:"Sensitivity",noFilters:"No active filters",tapFilter:"tap to add filter",
+    settings:"Settings",logToFile:"Debug log to file",synthGate:"Strings pedal gate",
+    synthGateHint:"Raise it if Strings triggers by itself from the speaker sound.",
+    reset:"Restore factory settings",resetConfirm:"Reset all pedals and settings to their defaults?",
+    logOff:"Saves frequencies, detected feedback and filters to the Downloads folder.",
+    logOn:f=>`Writing to ${f}`,logErr:m=>`Could not write log: ${m}`,
+    logWeb:"In a browser the log is downloaded as a file when you turn it off.",
+    compatHint:"This device only supports the Echo pedal.",
+    pedalNames:{
+      echo:["Echo","repeats"],shimmer:["Shimmer","heavenly reverb"],swell:["Swell","soft attack"],
+      sub:["Sub","octave down"],strings:["Strings","backing"],pad:["Pad","freeze sound"],
+    },
+    pedalDesc:{
+      echo:"Repeats what you play, like in a big room. Pick a space or fine-tune it.",
+      shimmer:"Long reverb with an octave added in the tail: sounds like strings or a choir behind you.",
+      swell:"Each note fades in slowly, like a violin bow, without the initial breath attack.",
+      sub:"Adds the same note one octave lower under the flute, for body.",
+      strings:"Listens to the note you play and accompanies it with synth cello and violins.",
+      pad:"While this pedal is on, a Freeze button appears at the bottom: it records the last second and a half and keeps it playing as a background while you keep playing. Tap it again to add a layer. Release fades it out.",
+    },
+    presets:{
+      echo:{room:"Room",cathedral:"Cathedral",canyon:"Canyon"},
+      shimmer:{soft:"Soft",heavenly:"Heavenly",endless:"Endless"},
+      swell:{quick:"Quick",bowed:"Bowed",slow:"Very slow"},
+      sub:{subtle:"Subtle",strong:"Strong"},
+      strings:{cello:"Cello",ensemble:"Ensemble",violins:"Violins"},
+    },
+    knobs:{
+      echo:{mix:["Amount","How loud the echo is"],time:["Distance","Time between repeats"],repeats:["Repeats","How many times it repeats before fading"]},
+      shimmer:{amount:["Amount","How loud the reverb is"],decay:["Length","How long the tail takes to fade"]},
+      swell:{attack:["Fade-in","How long each note takes to reach full volume"]},
+      sub:{amount:["Amount","Volume of the low octave"]},
+      strings:{cello:["Cello","Cello volume (two octaves down)"],violin:["Violins","Violins volume (one octave down)"]},
+      pad:{volume:["Volume","Volume of the frozen sound"]},
+    },
+    noteNames:["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],
   },
 })[LANG];
 
-const PRESETS={
-  sala:    {delayMs:180,feedback:0.35,mix:0.25},
-  catedral:{delayMs:320,feedback:0.55,mix:0.38},
+// ── PEDALS
+const pct=v=>`${Math.round(v*100)}%`,ms=v=>`${Math.round(v)} ms`,sec=v=>`${Number(v).toFixed(1)} s`;
+const K=(k,min,max,step,def,fmt=pct)=>({k,min,max,step,def,fmt});
+const PEDALS={
+  echo:{
+    knobs:[K("mix",0,1,.01,.25),K("time",50,800,5,180,ms),K("repeats",0,.85,.01,.35)],
+    presets:{room:{mix:.25,time:180,repeats:.35},cathedral:{mix:.38,time:320,repeats:.55},canyon:{mix:.32,time:550,repeats:.6}},
+    def:"room",engine:v=>({wet:v.mix,delayMs:v.time,feedback:v.repeats}),
+  },
+  shimmer:{
+    knobs:[K("amount",0,1,.01,.5),K("decay",2,12,.5,7,sec)],extra:[K("bright",0,.8,.01,.55)],
+    presets:{soft:{amount:.35,decay:4,bright:.3},heavenly:{amount:.5,decay:7,bright:.55},endless:{amount:.6,decay:12,bright:.65}},
+    def:"heavenly",engine:v=>({shimmerMix:v.amount,decay:v.decay,shimmerFb:v.bright}),
+  },
+  swell:{
+    knobs:[K("attack",150,1500,25,600,ms)],
+    presets:{quick:{attack:250},bowed:{attack:600},slow:{attack:1200}},
+    def:"bowed",engine:v=>({swellMs:v.attack}),
+  },
+  sub:{
+    knobs:[K("amount",0,1,.01,.35)],
+    presets:{subtle:{amount:.35},strong:{amount:.8}},
+    def:"subtle",engine:v=>({subMix:v.amount}),
+  },
+  strings:{
+    knobs:[K("cello",0,1,.01,.5),K("violin",0,1,.01,.4)],
+    presets:{cello:{cello:.6,violin:0},ensemble:{cello:.5,violin:.4},violins:{cello:0,violin:.5}},
+    def:"ensemble",engine:v=>({celloMix:v.cello,stringsMix:v.violin}),
+  },
+  pad:{
+    knobs:[K("volume",0,1,.01,.8)],presets:{},
+    def:null,engine:v=>({padLevel:v.volume}),
+  },
 };
-const DEFAULTS={gain:3.5,presetKey:"sala"};
+const PEDAL_IDS=Object.keys(PEDALS);
+const paramsOf=id=>[...PEDALS[id].knobs,...(PEDALS[id].extra||[])];
+const ENGINE_BASE={wet:0,delayMs:300,feedback:.35,swellMs:0,subMix:0,shimmerMix:0,shimmerFb:0,decay:5,celloMix:0,stringsMix:0,padLevel:.8};
+
+// ── STATE (persisted)
+const STORE_KEY="fe-state-v3";
+const DEFAULTS={gain:3.5,fbThresh:-48,trackGate:-36,autoFb:true};
+function defaultPedal(id){
+  const p=PEDALS[id],v={};
+  for(const k of paramsOf(id))v[k.k]=k.def;
+  return{on:id==="echo",preset:p.def,v};
+}
+function defaultPedals(){return Object.fromEntries(PEDAL_IDS.map(id=>[id,defaultPedal(id)]));}
+const state={gain:DEFAULTS.gain,pedals:defaultPedals(),selected:"echo",autoFb:DEFAULTS.autoFb,fbThresh:DEFAULTS.fbThresh,trackGate:DEFAULTS.trackGate};
+function num(v,min,max,def){return typeof v==="number"&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):def;}
+function loadState(){
+  try{
+    const s=JSON.parse(localStorage.getItem(STORE_KEY)||"null");
+    if(!s||typeof s!=="object")return;
+    state.gain=num(s.gain,1,8,state.gain);
+    state.fbThresh=num(s.fbThresh,-75,-20,state.fbThresh);
+    state.trackGate=num(s.trackGate,-60,-15,state.trackGate);
+    if(typeof s.autoFb==="boolean")state.autoFb=s.autoFb;
+    if(PEDAL_IDS.includes(s.selected))state.selected=s.selected;
+    for(const id of PEDAL_IDS){
+      const src=s.pedals?.[id],dst=state.pedals[id];
+      if(!src)continue;
+      if(typeof src.on==="boolean")dst.on=src.on;
+      dst.preset=src.preset in PEDALS[id].presets?src.preset:null;
+      for(const k of paramsOf(id))dst.v[k.k]=num(src.v?.[k.k],k.min,k.max,k.def);
+    }
+  }catch{}
+}
+let saveTimer=null;
+function saveState(){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch{}},300);
+}
+
+// ── CONSTANTS
 const FLUTE_LO=262,FLUTE_HI=2093,SPEC_LO=100,SPEC_HI=8000;
-const MAX_NOTCHES=8,FB_FRAMES_AUTO=28,NOTCH_Q=28,NOTCH_MERGE_HZ=45;
+const MAX_NOTCHES=8,NOTCH_Q=24,NOTCH_Q_MIN=8;
+const FB_MIN_HZ=120,FB_MAX_HZ=12000,FB_TICK_MS=40;
+const FB_PNPR_DB=12;          // peak must stand this far above its spectral neighbourhood
+const FB_HITS=12;             // ~0.5 s of a stable, pure peak
+const FB_HITS_RICH=30;        // peak with a strong 2nd harmonic (instrument-like)
+const FB_HITS_PROTECTED=250;  // tone the app itself is generating / the flute is playing (~10 s safety net)
+const FB_GROWTH_DB=6;         // ...unless it keeps growing, which is what feedback does
+const FB_FREQ_TOL=0.015,NOTCH_RETUNE_TOL=0.04;
+const PROTECT_TOL=0.03,PROTECT_MAX_H=8;
 
+// ── DOM
 const $=id=>document.getElementById(id);
-const micBtn=$("micBtn"),micBtnLabel=$("micBtnLabel");
-const liveDot=$("liveDot"),liveText=$("liveText");
-const vuBar=$("vuBar");
-const volGain=$("volGain"),volGainVal=$("volGainVal");
-const echoAmt=$("echoAmt"),echoAmtVal=$("echoAmtVal");
-const delayMs=$("delayMs"),delayMsVal=$("delayMsVal");
-const presetHint=$("presetHint"),resetBtn=$("resetBtn");
-const specCanvas=$("specCanvas"),specCtx=specCanvas.getContext("2d");
-const autoFbBtn=$("autoFbBtn"),fbThresh=$("fbThresh"),fbThreshVal=$("fbThreshVal");
-const notchesWrap=$("notchesWrap");
-const themeToggle=$("themeToggle"),themeIcon=$("themeIcon");
-const logEnableBtn=$("logEnableBtn"),logPauseBtn=$("logPauseBtn"),logCopyBtn=$("logCopyBtn"),logClearBtn=$("logClearBtn");
+const micBtn=$("micBtn"),micBtnLabel=$("micBtnLabel"),liveBadge=$("liveBadge"),liveDot=$("liveDot"),liveText=$("liveText");
+const notePill=$("notePill"),vuBar=$("vuBar"),gainEl=$("gain"),gainVal=$("gainVal");
+const boardEl=$("board"),panelTitle=$("panelTitle"),panelOnOff=$("panelOnOff"),panelDesc=$("panelDesc");
+const panelPresets=$("panelPresets"),panelKnobs=$("panelKnobs");
+const freezeBar=$("freezeBar"),freezeBtn=$("freezeBtn"),freezeLabel=$("freezeLabel"),clearBtn=$("clearBtn");
+const fbSummary=$("fbSummary"),specCanvas=$("specCanvas"),specCtx=specCanvas.getContext("2d");
+const autoFbBtn=$("autoFbBtn"),fbThresh=$("fbThresh"),fbThreshVal=$("fbThreshVal"),notchesWrap=$("notchesWrap");
+const logBtn=$("logBtn"),logStatus=$("logStatus"),trackGateEl=$("trackGate"),trackGateVal=$("trackGateVal");
+const resetBtn=$("resetBtn"),themeToggle=$("themeToggle"),themeIcon=$("themeIcon");
 
-let audioCtx=null,stream=null,workletNode=null,inputGain=null,analyserNode=null;
+// ── AUDIO STATE
+let audioCtx=null,stream=null,workletNode=null,inputGain=null,analyserNode=null,notchSlots=[];
 let nativeDryGain=null,nativeWetGain=null,nativeDelay=null,nativeFeedback=null,nativeOutput=null;
-let presetKey=DEFAULTS.presetKey,useWorklet=false,autoFbEnabled=false;
-let rafVU=null,rafSpec=null,notchFilters=[],fbHistory=null;
+let useWorklet=false,rafDraw=null,fbTimer=null;
+let frozen=false,freezeUiLockUntil=0,protectedHz=[],currentNoteHz=0;
+let notchFilters=[],notchSeq=0,fbCands=[];
+
+// ── HELPERS
+function fmtHz(hz){return hz>=1000?`${(hz/1000).toFixed(2)}k`:`${Math.round(hz)}`;}
+function noteName(hz){
+  const m=Math.round(69+12*Math.log2(hz/440));
+  return`${T.noteNames[((m%12)+12)%12]}${Math.floor(m/12)-1}`;
+}
+const pad2=n=>String(n).padStart(2,"0");
+function dateStamp(d=new Date()){return`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;}
+function timeStamp(d=new Date(),sep=":"){return`${pad2(d.getHours())}${sep}${pad2(d.getMinutes())}${sep}${pad2(d.getSeconds())}`;}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 
 // ── CANVAS
 let cW=0,cH=0;
@@ -280,8 +449,6 @@ function resizeCanvas(){
   cW=specCanvas.width=nw;cH=specCanvas.height=nh;
 }
 window.addEventListener("resize",resizeCanvas);
-requestAnimationFrame(resizeCanvas);
-
 function freqToX(hz){
   const lo=Math.log10(SPEC_LO),hi=Math.log10(SPEC_HI);
   return((Math.log10(Math.max(SPEC_LO,Math.min(SPEC_HI,hz)))-lo)/(hi-lo))*cW;
@@ -290,7 +457,6 @@ function xToFreq(x){
   const lo=Math.log10(SPEC_LO),hi=Math.log10(SPEC_HI);
   return Math.pow(10,lo+(x/cW)*(hi-lo));
 }
-function fmtHz(hz){return hz>=1000?`${(hz/1000).toFixed(1)}k`:`${Math.round(hz)}`;}
 
 // ── THEME
 const SUN=`<path d="M12 5V3M12 21v-2M5 12H3M21 12h-2M7.05 7.05 5.64 5.64M18.36 18.36l-1.41-1.41M7.05 16.95l-1.41 1.41M18.36 5.64l-1.41 1.41" stroke-linecap="round"/><circle cx="12" cy="12" r="4"/>`;
@@ -304,195 +470,318 @@ themeToggle.addEventListener("click",()=>{
   applyTheme(document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark");
 });
 
-// ── I18N
+// ── UI
 function applyI18n(){
   document.documentElement.lang=LANG;
-  liveText.textContent=T.offline;
-  micBtnLabel.textContent=T.start;
-  $("titleControls").textContent=T.controls;
-  $("labelVolume").textContent=T.volume;
-  $("labelEcho").textContent=T.echo;
-  $("labelDelay").textContent=T.delay;
-  $("titleAntiFb").textContent=T.antiFb;
-  $("labelAutoDetect").textContent=T.autoDetect;
+  $("labelGain").textContent=T.volume;
+  $("titlePedals").textContent=T.pedals;
+  $("boardHint").textContent=T.boardHint;
+  clearBtn.textContent=T.clear;
+  $("labelAutoFb").textContent=T.autoFb;
   $("labelSensitivity").textContent=T.sensitivity;
-  $("noFiltersHint").textContent=T.noFilters;
   $("tapHint").textContent=T.tapFilter;
-  $("titleLog").textContent=T.freqLog;
-  $("resetLabel").textContent=T.reset;
-  $("presetSala").textContent=T.presets.sala;
-  $("presetCatedral").textContent=T.presets.catedral;
-  logPauseBtn.textContent=T.pause;
-  logCopyBtn.textContent=T.copy;
-  logClearBtn.textContent=T.clear;
-  logEnableBtn.textContent="OFF";
-  $("logBody").textContent=T.logDisabled;
-  updatePresetHint();
+  $("titleSettings").textContent=T.settings;
+  $("titleLog").textContent=T.logToFile;
+  $("labelTrackGate").textContent=T.synthGate;
+  $("trackGateHint").textContent=T.synthGateHint;
+  resetBtn.textContent=T.reset;
+  logStatus.textContent=T.logOff;
 }
-
-// ── UI
-function setLive(live){
+function setLive(live,error=false){
   liveDot.classList.toggle("live",live);
-  liveText.textContent=live?T.live:T.offline;
+  liveBadge.classList.toggle("err",error);
+  liveText.textContent=error?T.micError:live?(useWorklet?T.live:`${T.live} (${T.compat})`):T.offline;
   micBtn.classList.toggle("on",live);
   micBtnLabel.textContent=live?T.stop:T.start;
 }
-function updatePresetHint(){presetHint.textContent=T.hints[presetKey];}
-function updateLabels(){
-  volGainVal.textContent=`${Number(volGain.value).toFixed(1)}×`;
-  echoAmtVal.textContent=`${Math.round(Number(echoAmt.value)*100)}%`;
-  delayMsVal.textContent=`${delayMs.value}ms`;
-  fbThreshVal.textContent=`${fbThresh.value}dB`;
-  autoFbBtn.classList.toggle("on",autoFbEnabled);
-  autoFbBtn.textContent=autoFbEnabled?"ON":"OFF";
-  updatePresetHint();
-  document.querySelectorAll(".seg-btn").forEach(b=>b.classList.toggle("active",b.dataset.key===presetKey));
+const compatOnly=()=>!!audioCtx&&!useWorklet;
+const pedalAvailable=id=>!compatOnly()||id==="echo";
+const pedalActive=id=>state.pedals[id].on&&pedalAvailable(id);
+
+function buildBoard(){
+  boardEl.replaceChildren();
+  for(const id of PEDAL_IDS){
+    const tile=el("div","pedal");tile.dataset.id=id;
+    const body=el("button","pedal-body");
+    body.append(el("span","pedal-name",T.pedalNames[id][0]),el("span","pedal-sub",T.pedalNames[id][1]));
+    body.addEventListener("click",()=>selectPedal(id));
+    const sw=el("button","pedal-switch");sw.append(el("span","led"));
+    sw.setAttribute("aria-label",`${T.pedalNames[id][0]} ${T.on}/${T.off}`);
+    sw.addEventListener("click",()=>togglePedal(id));
+    tile.append(body,sw);boardEl.append(tile);
+  }
+}
+function renderBoard(){
+  boardEl.querySelectorAll(".pedal").forEach(tile=>{
+    const id=tile.dataset.id;
+    tile.classList.toggle("on",pedalActive(id));
+    tile.classList.toggle("selected",id===state.selected);
+    tile.classList.toggle("disabled",!pedalAvailable(id));
+    tile.querySelector(".pedal-switch").setAttribute("aria-pressed",String(pedalActive(id)));
+  });
+  $("boardHint").textContent=compatOnly()?T.compatHint:T.boardHint;
+  freezeBar.hidden=!pedalActive("pad");
+  freezeBtn.disabled=clearBtn.disabled=!workletNode;
+}
+function renderPanel(){
+  const id=state.selected,p=PEDALS[id],ps=state.pedals[id];
+  panelTitle.textContent=T.pedalNames[id][0];
+  panelDesc.textContent=T.pedalDesc[id];
+  renderOnOff();
+  panelPresets.replaceChildren();
+  for(const key of Object.keys(p.presets)){
+    const b=el("button","preset",T.presets[id][key]);b.dataset.key=key;
+    b.addEventListener("click",()=>applyPreset(id,key));
+    panelPresets.append(b);
+  }
+  panelPresets.hidden=!Object.keys(p.presets).length;
+  panelKnobs.replaceChildren();
+  for(const k of p.knobs){
+    const [label,hint]=T.knobs[id][k.k];
+    const wrap=el("div","knob"),top=el("div","knob-top");
+    const lab=el("label","knob-label",label),val=el("span","val");
+    const inp=document.createElement("input");
+    inp.type="range";inp.min=k.min;inp.max=k.max;inp.step=k.step;inp.value=ps.v[k.k];
+    inp.id=`knob-${k.k}`;lab.htmlFor=inp.id;val.dataset.k=k.k;
+    inp.addEventListener("input",()=>{
+      ps.v[k.k]=Number(inp.value);ps.preset=null;
+      renderPanelValues();sendParams();saveState();
+    });
+    top.append(lab,val);wrap.append(top,inp,el("div","knob-hint",hint));
+    panelKnobs.append(wrap);
+  }
+  renderPanelValues();
+}
+function renderOnOff(){
+  const on=pedalActive(state.selected);
+  panelOnOff.textContent=on?T.on:T.off;
+  panelOnOff.classList.toggle("on",on);
+  panelOnOff.setAttribute("aria-pressed",String(on));
+  panelOnOff.disabled=!pedalAvailable(state.selected);
+}
+function renderPanelValues(){
+  const id=state.selected,ps=state.pedals[id];
+  panelPresets.querySelectorAll(".preset").forEach(b=>b.classList.toggle("active",b.dataset.key===ps.preset));
+  for(const k of PEDALS[id].knobs){
+    const v=panelKnobs.querySelector(`.val[data-k="${k.k}"]`);
+    if(v)v.textContent=k.fmt(ps.v[k.k]);
+  }
+}
+function renderGlobals(){
+  gainVal.textContent=`${state.gain.toFixed(1)}×`;
+  fbThreshVal.textContent=`${state.fbThresh} dB`;
+  trackGateVal.textContent=`${state.trackGate} dB`;
+  autoFbBtn.classList.toggle("on",state.autoFb);
+  autoFbBtn.textContent=state.autoFb?"ON":"OFF";
+  fbSummary.textContent=T.fbSummary(state.autoFb,notchFilters.length);
+}
+function renderAll(){
+  gainEl.value=state.gain;fbThresh.value=state.fbThresh;trackGateEl.value=state.trackGate;
+  renderBoard();renderPanel();renderGlobals();updateFreezeUI();
+}
+function selectPedal(id){
+  state.selected=id;saveState();renderBoard();renderPanel();
+}
+function togglePedal(id){
+  if(!pedalAvailable(id))return;
+  const ps=state.pedals[id];
+  ps.on=!ps.on;
+  if(id==="pad"&&!ps.on)clearFreeze();
+  state.selected=id;
+  saveState();renderBoard();renderPanel();sendParams();
+  logEvent(`PEDAL ${id} ${ps.on?"on":"off"}`);
+}
+function applyPreset(id,key){
+  const ps=state.pedals[id];
+  Object.assign(ps.v,PEDALS[id].presets[key]);ps.preset=key;
+  if(!ps.on&&pedalAvailable(id)){ps.on=true;renderBoard();}
+  renderPanel();sendParams();saveState();
+  logEvent(`PRESET ${id}/${key}`);
+}
+function updateFreezeUI(){
+  freezeBtn.classList.toggle("on",frozen);
+  freezeBtn.setAttribute("aria-pressed",String(frozen));
+  freezeLabel.textContent=frozen?T.freezeMore:T.freeze;
+}
+function setNote(hz){
+  if(hz===currentNoteHz)return;
+  currentNoteHz=hz;
+  notePill.hidden=!(hz>0);
+  if(hz>0)notePill.textContent=`${noteName(hz)} · ${Math.round(hz)} Hz`;
 }
 
-// ── NOTCHES
-function notchExists(hz){return notchFilters.some(n=>Math.abs(n.hz-hz)<NOTCH_MERGE_HZ);}
-function addNotch(hz,source="manual"){
-  if(notchFilters.length>=MAX_NOTCHES||notchExists(hz))return;
-  let node=null;
-  if(audioCtx){node=audioCtx.createBiquadFilter();node.type="notch";node.frequency.value=hz;node.Q.value=NOTCH_Q;}
-  notchFilters.push({hz,node,source});
-  rebuildNotchChain();renderNotchChips();
+// ── NOTCHES (fixed slots: no graph rebuild, so adding/removing a filter doesn't click)
+function findNotch(hz,tol){return notchFilters.find(n=>Math.abs(n.hz/hz-1)<tol);}
+function addNotch(hz,source){
+  hz=Math.round(hz*10)/10;
+  if(findNotch(hz,0.02))return;
+  if(notchFilters.length>=MAX_NOTCHES){
+    const idx=notchFilters.findIndex(n=>n.source==="auto");
+    const victim=notchFilters.splice(idx>=0?idx:0,1)[0];
+    logEvent(`NOTCH drop ${fmtHz(victim.hz)}Hz (full)`);
+  }
+  notchFilters.push({id:++notchSeq,hz,q:NOTCH_Q,source});
+  logEvent(`NOTCH add ${fmtHz(hz)}Hz Q${NOTCH_Q} (${source})`);
+  syncNotchSlots();renderNotchChips();
 }
-function removeNotch(hz){
-  const idx=notchFilters.findIndex(n=>Math.abs(n.hz-hz)<1);
+function retuneNotch(n,hz){
+  // Already on target but feedback persists: it drifts around the notch, so widen it.
+  if(Math.abs(n.hz/hz-1)<0.004)n.q=Math.max(NOTCH_Q_MIN,Math.round(n.q*0.7));
+  logEvent(`NOTCH retune ${fmtHz(n.hz)}Hz -> ${fmtHz(hz)}Hz Q${n.q}`);
+  n.hz=Math.round(hz*10)/10;
+  syncNotchSlots();renderNotchChips();
+}
+function removeNotch(id){
+  const idx=notchFilters.findIndex(n=>n.id===id);
   if(idx===-1)return;
-  try{notchFilters[idx].node?.disconnect();}catch{}
-  notchFilters.splice(idx,1);rebuildNotchChain();renderNotchChips();
+  logEvent(`NOTCH remove ${fmtHz(notchFilters[idx].hz)}Hz (manual)`);
+  notchFilters.splice(idx,1);syncNotchSlots();renderNotchChips();
 }
-function clearNotches(){
-  notchFilters.forEach(f=>{try{f.node?.disconnect();}catch{}});
-  notchFilters=[];rebuildNotchChain();renderNotchChips();
-}
-function rebuildNotchChain(){
-  if(!inputGain||!analyserNode)return;
-  try{inputGain.disconnect();}catch{}
-  notchFilters.forEach(f=>{try{f.node?.disconnect();}catch{}});
-  let cur=inputGain;
-  for(const f of notchFilters){if(f.node){cur.connect(f.node);cur=f.node;}}
-  cur.connect(analyserNode);
+function clearNotches(){notchFilters=[];fbCands=[];syncNotchSlots();renderNotchChips();}
+function syncNotchSlots(){
+  if(!audioCtx||!notchSlots.length)return;
+  const t=audioCtx.currentTime;
+  notchSlots.forEach((b,i)=>{
+    const f=notchFilters[i];
+    if(f){
+      if(b.type!=="notch"){
+        b.frequency.cancelScheduledValues(t);b.Q.cancelScheduledValues(t);
+        b.frequency.value=f.hz;b.Q.value=f.q;b.type="notch";
+      }else{
+        b.frequency.setTargetAtTime(f.hz,t,0.01);b.Q.setTargetAtTime(f.q,t,0.01);
+      }
+    }else if(b.type!=="peaking"){b.type="peaking";b.gain.value=0;}
+  });
 }
 function renderNotchChips(){
-  if(notchFilters.length===0){notchesWrap.innerHTML=`<span class="empty-hint">${T.noFilters}</span>`;return;}
-  notchesWrap.innerHTML=notchFilters.map(f=>
-    `<div class="notch-chip${f.source==="auto"?" auto":""}">
-       ${fmtHz(f.hz)}Hz
-       <button onclick="window.__rmNotch(${f.hz})" aria-label="×">×</button>
-     </div>`
-  ).join("");
+  notchesWrap.replaceChildren();
+  if(notchFilters.length===0)notchesWrap.append(el("span","empty-hint",T.noFilters));
+  for(const f of notchFilters){
+    const chip=el("div",`notch-chip${f.source==="auto"?" auto":""}`,`${fmtHz(f.hz)}Hz`);
+    const x=el("button",null,"×");
+    x.setAttribute("aria-label",`${fmtHz(f.hz)}Hz ×`);x.dataset.id=f.id;
+    chip.append(x);notchesWrap.append(chip);
+  }
+  renderGlobals();
 }
-window.__rmNotch=hz=>removeNotch(hz);
+notchesWrap.addEventListener("click",e=>{
+  const id=Number(e.target?.dataset?.id);
+  if(id)removeNotch(id);
+});
 
 // ── PARAMS
-function sendWorkletParams(){
-  if(!workletNode)return;
-  const p=PRESETS[presetKey];
-  workletNode.port.postMessage({inGain:Number(volGain.value),delayMs:Number(delayMs.value),feedback:p.feedback,wet:Number(echoAmt.value),outVol:0.85,gate:0.0});
+function engineParams(){
+  const e={...ENGINE_BASE};
+  for(const id of PEDAL_IDS)if(pedalActive(id))Object.assign(e,PEDALS[id].engine(state.pedals[id].v));
+  return e;
 }
-function sendNativeParams(){
-  if(!nativeOutput)return;
-  const p=PRESETS[presetKey],wet=Number(echoAmt.value);
-  if(inputGain)inputGain.gain.value=Number(volGain.value);
-  if(nativeDryGain)nativeDryGain.gain.value=1-wet;
-  if(nativeWetGain)nativeWetGain.gain.value=wet;
-  if(nativeDelay)nativeDelay.delayTime.value=Number(delayMs.value)/1000;
-  if(nativeFeedback)nativeFeedback.gain.value=p.feedback;
+function sendParams(){
+  const e=engineParams();
+  if(workletNode){
+    workletNode.port.postMessage({...e,inGain:state.gain,outVol:0.85,gate:0,trackGate:state.trackGate});
+  }else if(nativeOutput){
+    if(inputGain)inputGain.gain.value=state.gain;
+    nativeDryGain.gain.value=1-e.wet;
+    nativeWetGain.gain.value=e.wet;
+    nativeDelay.delayTime.setTargetAtTime(e.delayMs/1000,audioCtx.currentTime,0.05);
+    nativeFeedback.gain.value=e.feedback;
+  }
 }
-function sendParams(){if(useWorklet)sendWorkletParams();else sendNativeParams();}
 
 // ── GRAPH
 function teardownGraph(){
-  stopAnimations();
-  [workletNode,nativeOutput,nativeDryGain,nativeWetGain,nativeDelay,nativeFeedback,analyserNode,inputGain]
+  stopLoops();
+  if(workletNode)workletNode.port.onmessage=null;
+  [workletNode,nativeOutput,nativeDryGain,nativeWetGain,nativeDelay,nativeFeedback,analyserNode,inputGain,...notchSlots]
     .forEach(n=>{if(n){try{n.disconnect();}catch{}}});
   workletNode=nativeOutput=nativeDryGain=nativeWetGain=nativeDelay=nativeFeedback=analyserNode=inputGain=null;
-  notchFilters=notchFilters.map(f=>({...f,node:null}));
+  notchSlots=[];
+  frozen=false;protectedHz=[];fbCands=[];setNote(0);updateFreezeUI();
 }
-async function buildGraph(){
-  if(!audioCtx||!stream)return;
-  inputGain=audioCtx.createGain();inputGain.gain.value=1.0;
-  analyserNode=audioCtx.createAnalyser();analyserNode.fftSize=4096;analyserNode.smoothingTimeConstant=0.78;
-  const source=audioCtx.createMediaStreamSource(stream);
-  source.connect(inputGain);
-  notchFilters=notchFilters.map(f=>{
-    const node=audioCtx.createBiquadFilter();node.type="notch";node.frequency.value=f.hz;node.Q.value=NOTCH_Q;
-    return{...f,node};
-  });
-  rebuildNotchChain();
+function buildGraph(){
+  inputGain=audioCtx.createGain();inputGain.gain.value=1;
+  analyserNode=audioCtx.createAnalyser();analyserNode.fftSize=4096;analyserNode.smoothingTimeConstant=0.6;
+  audioCtx.createMediaStreamSource(stream).connect(inputGain);
+  let cur=inputGain;
+  for(let i=0;i<MAX_NOTCHES;i++){
+    const b=audioCtx.createBiquadFilter();b.type="peaking";b.gain.value=0;
+    cur.connect(b);cur=b;notchSlots.push(b);
+  }
+  cur.connect(analyserNode);
+  syncNotchSlots();
   if(useWorklet){
-    workletNode=new AudioWorkletNode(audioCtx,"mic-delay-processor");
+    workletNode=new AudioWorkletNode(audioCtx,"mic-delay-processor",{outputChannelCount:[2]});
+    workletNode.port.onmessage=onWorkletMessage;
     analyserNode.connect(workletNode);workletNode.connect(audioCtx.destination);
   }else{
-    const p=PRESETS[presetKey],wet=Number(echoAmt.value);
     nativeOutput=audioCtx.createGain();nativeOutput.gain.value=0.85;
-    nativeDryGain=audioCtx.createGain();nativeDryGain.gain.value=1-wet;
-    nativeWetGain=audioCtx.createGain();nativeWetGain.gain.value=wet;
-    nativeDelay=audioCtx.createDelay(5);nativeDelay.delayTime.value=p.delayMs/1000;
-    nativeFeedback=audioCtx.createGain();nativeFeedback.gain.value=p.feedback;
+    nativeDryGain=audioCtx.createGain();
+    nativeWetGain=audioCtx.createGain();
+    nativeDelay=audioCtx.createDelay(5);
+    nativeFeedback=audioCtx.createGain();
     analyserNode.connect(nativeDryGain);nativeDryGain.connect(nativeOutput);
     analyserNode.connect(nativeDelay);nativeDelay.connect(nativeWetGain);nativeWetGain.connect(nativeOutput);
     nativeDelay.connect(nativeFeedback);nativeFeedback.connect(nativeDelay);
     nativeOutput.connect(audioCtx.destination);
   }
-  fbHistory=new Float32Array(analyserNode.frequencyBinCount);
   sendParams();
 }
+function onWorkletMessage(e){
+  const m=e.data;
+  if(!m||m.type!=="status")return;
+  protectedHz=Array.isArray(m.protect)?m.protect:[];
+  setNote(m.hz>0?m.hz:0);
+  if(performance.now()>=freezeUiLockUntil&&m.frozen!==frozen){frozen=m.frozen;updateFreezeUI();}
+}
 
-// ── MIC START/STOP
+// ── MIC
 async function startMic(){
   if(audioCtx){try{await audioCtx.close();}catch{}audioCtx=null;}
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  audioCtx=new(window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive"});
   if(audioCtx.state==="suspended")await audioCtx.resume();
   try{await audioCtx.audioWorklet.addModule("./delay-worklet.js");useWorklet=true;}
   catch(e){console.warn("AudioWorklet unavailable:",e);useWorklet=false;}
-  await buildGraph();startAnimations();setLive(true);
+  buildGraph();
+  setLive(true);renderAll();startLoops();
+  logEvent(`START sr=${audioCtx.sampleRate} baseLatency=${((audioCtx.baseLatency||0)*1000).toFixed(1)}ms worklet=${useWorklet} pedals=${activePedalList()}`);
 }
 async function stopMic(){
-  setLive(false);teardownGraph();
+  logEvent("STOP");
+  teardownGraph();
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
   if(audioCtx){try{await audioCtx.close();}catch{}audioCtx=null;}
+  setLive(false);renderAll();
 }
+function activePedalList(){return PEDAL_IDS.filter(pedalActive).join("+")||"none";}
 
-// ── ANIMATIONS
-function startAnimations(){stopAnimations();vuLoop();specLoop();if(logEnabled)startLog();}
-function stopAnimations(){
-  if(rafVU){cancelAnimationFrame(rafVU);rafVU=null;}
-  if(rafSpec){cancelAnimationFrame(rafSpec);rafSpec=null;}
-  stopLog();vuBar.style.width="0%";vuBar.classList.remove("clip");
-}
-
-function vuLoop(){
-  if(!analyserNode)return;
-  const data=new Float32Array(analyserNode.frequencyBinCount);
-  const tick=()=>{
+// ── LOOPS: drawing on rAF, feedback detection on a timer (keeps running when rAF is throttled)
+function startLoops(){
+  stopLoops();
+  const fd=new Float32Array(analyserNode.frequencyBinCount),td=new Float32Array(analyserNode.fftSize);
+  const draw=()=>{
     if(!analyserNode)return;
-    analyserNode.getFloatFrequencyData(data);
-    let peakDb=-Infinity;
-    for(let i=0;i<data.length;i++)if(data[i]>peakDb)peakDb=data[i];
-    const pct=Math.max(0,Math.min(100,(peakDb+80)/50*100));
-    vuBar.style.width=`${pct}%`;vuBar.classList.toggle("clip",pct>90);
-    rafVU=requestAnimationFrame(tick);
+    if($("fbCard").open){
+      analyserNode.getFloatFrequencyData(fd);
+      drawSpectrum(fd,audioCtx.sampleRate,analyserNode.fftSize);
+    }
+    analyserNode.getFloatTimeDomainData(td);
+    let peak=0;for(let i=0;i<td.length;i++){const a=Math.abs(td[i]);if(a>peak)peak=a;}
+    const db=20*Math.log10(Math.max(1e-6,peak*(useWorklet?state.gain:1)));
+    const p=Math.max(0,Math.min(100,(db+48)/48*100));
+    vuBar.style.width=`${p}%`;vuBar.classList.toggle("clip",db>-1);
+    rafDraw=requestAnimationFrame(draw);
   };
-  rafVU=requestAnimationFrame(tick);
+  rafDraw=requestAnimationFrame(draw);
+  const fbData=new Float32Array(analyserNode.frequencyBinCount);
+  fbTimer=setInterval(()=>fbTick(fbData),FB_TICK_MS);
+  if(logEnabled)startLogTimers();
 }
-
-function specLoop(){
-  if(!analyserNode)return;
-  const freqData=new Float32Array(analyserNode.frequencyBinCount);
-  const tick=()=>{
-    if(!analyserNode)return;
-    analyserNode.getFloatFrequencyData(freqData);
-    const sr=audioCtx?.sampleRate||48000,fftS=analyserNode.fftSize;
-    drawSpectrum(freqData,sr,fftS);
-    if(autoFbEnabled)detectFeedback(freqData,sr,fftS);
-    rafSpec=requestAnimationFrame(tick);
-  };
-  rafSpec=requestAnimationFrame(tick);
+function stopLoops(){
+  if(rafDraw){cancelAnimationFrame(rafDraw);rafDraw=null;}
+  if(fbTimer){clearInterval(fbTimer);fbTimer=null;}
+  stopLogTimers();
+  vuBar.style.width="0%";vuBar.classList.remove("clip");
 }
 
 const AXIS_HZ=[100,200,500,1000,2000,4000,8000];
@@ -513,140 +802,196 @@ function drawSpectrum(freqData,sr,fftSize){
     specCtx.fillText(hz>=1000?`${hz/1000}k`:`${hz}`,x+2,cH-3);
   }
   specCtx.setLineDash([]);
-  const minDb=-88,maxDb=-10,binCount=freqData.length;
-  for(let i=1;i<binCount;i++){
-    const hz=i*sr/fftSize;if(hz<SPEC_LO||hz>SPEC_HI)continue;
-    const x=freqToX(hz),xN=freqToX((i+1)*sr/fftSize),barW=Math.max(1,xN-x);
-    const norm=(Math.max(minDb,Math.min(maxDb,freqData[i]))-minDb)/(maxDb-minDb);
-    specCtx.fillStyle=`rgba(${Math.round(20+norm*235)},${Math.round(80+norm*60)},${Math.round(190-norm*150)},.82)`;
-    specCtx.fillRect(x,cH-norm*cH,barW,norm*cH);
+  if(freqData){
+    const minDb=-88,maxDb=-10;
+    for(let i=1;i<freqData.length;i++){
+      const hz=i*sr/fftSize;if(hz<SPEC_LO)continue;if(hz>SPEC_HI)break;
+      const x=freqToX(hz),barW=Math.max(1,freqToX((i+1)*sr/fftSize)-x);
+      const norm=(Math.max(minDb,Math.min(maxDb,freqData[i]))-minDb)/(maxDb-minDb);
+      specCtx.fillStyle=`rgba(${Math.round(20+norm*235)},${Math.round(80+norm*60)},${Math.round(190-norm*150)},.82)`;
+      specCtx.fillRect(x,cH-norm*cH,barW,norm*cH);
+    }
+    const ty=cH-((state.fbThresh-minDb)/(maxDb-minDb))*cH;
+    specCtx.strokeStyle="rgba(245,158,11,.35)";specCtx.setLineDash([4,4]);
+    specCtx.beginPath();specCtx.moveTo(0,ty);specCtx.lineTo(cW,ty);specCtx.stroke();specCtx.setLineDash([]);
   }
+  specCtx.font=`bold ${Math.round(8*dpr)}px system-ui`;
   for(const f of notchFilters){
     const x=freqToX(f.hz);
     specCtx.strokeStyle=f.source==="auto"?"rgba(245,158,11,.85)":"rgba(239,68,68,.85)";
     specCtx.lineWidth=Math.max(1,1.5*dpr);
     specCtx.beginPath();specCtx.moveTo(x,0);specCtx.lineTo(x,cH);specCtx.stroke();
-    specCtx.fillStyle=f.source==="auto"?"rgba(253,230,138,.80)":"rgba(252,165,165,.80)";
-    specCtx.font=`bold ${Math.round(8*dpr)}px system-ui`;
-    specCtx.fillText(fmtHz(f.hz),Math.max(2,Math.min(x-2,cW-24*dpr)),10*dpr);
+    specCtx.fillStyle=f.source==="auto"?"rgba(253,230,138,.85)":"rgba(252,165,165,.85)";
+    specCtx.fillText(fmtHz(f.hz),Math.max(2,Math.min(x-2,cW-28*dpr)),10*dpr);
   }
 }
-requestAnimationFrame(()=>{
-  resizeCanvas();
-  const isDark=document.documentElement.getAttribute("data-theme")!=="light";
-  specCtx.fillStyle=isDark?"#090e1a":"#dde4ef";specCtx.fillRect(0,0,cW,cH);
-  if(cW>0&&cH>0){specCtx.fillStyle=isDark?"rgba(59,130,246,.07)":"rgba(59,130,246,.11)";specCtx.fillRect(freqToX(FLUTE_LO),0,freqToX(FLUTE_HI)-freqToX(FLUTE_LO),cH);}
-});
 
 // ── FEEDBACK DETECTION
-function detectFeedback(freqData,sr,fftSize){
-  if(!fbHistory||fbHistory.length!==freqData.length)fbHistory=new Float32Array(freqData.length);
-  const threshold=Number(fbThresh.value);
-  const minBin=Math.max(1,Math.floor(FLUTE_LO*fftSize/sr));
-  const maxBin=Math.min(freqData.length-1,Math.floor(18000*fftSize/sr));
-  for(let i=minBin;i<=maxBin;i++){
-    const binHz=i*sr/fftSize;
-    const eff=binHz>FLUTE_HI?Math.min(threshold,-53):threshold;
-    if(freqData[i]>=eff){
-      fbHistory[i]++;
-      if(fbHistory[i]>=FB_FRAMES_AUTO){
-        const hz=i*sr/fftSize;
-        if(!notchExists(hz)&&notchFilters.length<MAX_NOTCHES){
-          addNotch(hz,"auto");fbHistory[i]=0;
-          const loc=hz>FLUTE_HI?T.locHigh:T.locMid;
-          console.info(T.autoFilterMsg(loc,fmtHz(hz)));
-        }
-      }
-    }else if(fbHistory[i]>0)fbHistory[i]--;
+// Feedback = a narrow, persistent peak with no harmonics. Instrument notes are harmonic-rich,
+// and tones the worklet reports as its own (shimmer/freeze/synth/played notes) only count if they keep growing.
+function isProtectedHz(hz,binW){
+  for(const f of protectedHz){
+    if(!(f>0))continue;
+    const h=Math.round(hz/f);
+    if(h>=1&&h<=PROTECT_MAX_H&&Math.abs(hz-h*f)<=Math.max(h*f*PROTECT_TOL,binW))return true;
   }
+  return false;
+}
+function fbTick(d){
+  if(!analyserNode||!state.autoFb)return;
+  analyserNode.getFloatFrequencyData(d);
+  const sr=audioCtx.sampleRate,binW=sr/analyserNode.fftSize,thr=state.fbThresh;
+  const lo=Math.max(9,Math.ceil(FB_MIN_HZ/binW)),hi=Math.min(d.length-10,Math.floor(FB_MAX_HZ/binW));
+  const binMax=j=>j>1&&j<d.length-1?Math.max(d[j-1],d[j],d[j+1]):-Infinity;
+  for(const c of fbCands)c.matched=false;
+  for(let i=lo;i<=hi;i++){
+    const db=d[i];
+    if(db<thr||!(db>d[i-1]&&db>=d[i+1]))continue;
+    let s=0;
+    for(let k=3;k<=8;k++)s+=Math.pow(10,d[i-k]/10)+Math.pow(10,d[i+k]/10);
+    if(db-10*Math.log10(s/12)<FB_PNPR_DB)continue;
+    const a=d[i-1],c=d[i+1],den=a-2*db+c;
+    const hz=(i+(den<0?Math.max(-.5,Math.min(.5,.5*(a-c)/den)):0))*binW;
+    // Harmonic of a note: has its own overtone above, or a strong fundamental below (f/2, f/3).
+    const rich=binMax(Math.round(2*hz/binW))>db-25||binMax(Math.round(hz/2/binW))>db-6||binMax(Math.round(hz/3/binW))>db-6;
+    const prot=protectedHz.length>0&&isProtectedHz(hz,binW);
+    let cand=fbCands.find(x=>!x.matched&&Math.abs(x.hz/hz-1)<FB_FREQ_TOL);
+    if(!cand){cand={hz,hits:0,firstDb:db,db,need:FB_HITS};fbCands.push(cand);}
+    cand.matched=true;cand.hz=cand.hz*0.7+hz*0.3;cand.db=db;cand.hits++;
+    cand.need=prot?(db-cand.firstDb>=FB_GROWTH_DB?FB_HITS:FB_HITS_PROTECTED):rich?FB_HITS_RICH:FB_HITS;
+    if(cand.hits>=cand.need){
+      onFeedback(cand,{rich,prot});
+      cand.hits=0;cand.firstDb=db;
+    }
+  }
+  for(const c of fbCands)if(!c.matched)c.hits=Math.max(0,c.hits-2);
+  fbCands=fbCands.filter(c=>c.matched||c.hits>0);
+  if(fbCands.length>48)fbCands=fbCands.sort((x,y)=>y.hits-x.hits).slice(0,48);
+}
+function onFeedback(c,info){
+  logEvent(`FEEDBACK ${fmtHz(c.hz)}Hz ${c.db.toFixed(1)}dB hits=${c.hits}/${c.need}${info.rich?" rich":""}${info.prot?" protected":""}`);
+  const near=findNotch(c.hz,NOTCH_RETUNE_TOL);
+  if(near)retuneNotch(near,c.hz);else addNotch(c.hz,"auto");
 }
 
-// ── PRESET
-function applyPreset(key){
-  presetKey=key;const p=PRESETS[key];
-  echoAmt.value=String(p.mix);delayMs.value=String(p.delayMs);
-  updateLabels();sendParams();
+// ── LOG TO FILE (Android: Download/ via @capacitor/filesystem; browser: downloaded on stop)
+const LOG_SAMPLE_MS=1000,LOG_FLUSH_MS=4000;
+let logEnabled=false,logBuf=[],webLog=[],logFile=null,logFlushing=false,logSampleTimer=null,logFlushTimer=null;
+function hasNativeFs(){return!!window.Capacitor?.PluginHeaders?.some(h=>h.name==="Filesystem");}
+function fsCall(method,opts){return window.Capacitor.nativePromise("Filesystem",method,opts);}
+function logEvent(msg){if(logEnabled)logBuf.push(`${dateStamp()} ${timeStamp()} ${msg}`);}
+function sampleLog(){
+  if(!analyserNode||!audioCtx)return;
+  const sr=audioCtx.sampleRate,fft=analyserNode.fftSize,d=new Float32Array(analyserNode.frequencyBinCount);
+  analyserNode.getFloatFrequencyData(d);
+  let pDb=-Infinity,pHz=0,fDb=-Infinity,fHz=0;
+  for(let i=1;i<d.length;i++){
+    const hz=i*sr/fft;
+    if(d[i]>pDb){pDb=d[i];pHz=hz;}
+    if(hz>=FLUTE_LO&&hz<=FLUTE_HI&&d[i]>fDb){fDb=d[i];fHz=hz;}
+  }
+  if(pDb<-80)return;
+  const cands=fbCands.filter(c=>c.hits>=3).sort((a,b)=>b.hits-a.hits).slice(0,4)
+    .map(c=>`${fmtHz(c.hz)}:${c.hits}/${c.need}`).join(",");
+  logEvent(`S peak=${fmtHz(pHz)}Hz/${pDb.toFixed(0)}dB flute=${fmtHz(fHz)}Hz/${fDb.toFixed(0)}dB note=${currentNoteHz>0?noteName(currentNoteHz):"-"} pedals=${activePedalList()} notches=[${notchFilters.map(n=>fmtHz(n.hz)).join(",")}] cand=[${cands}] protect=${protectedHz.length}`);
 }
-document.querySelectorAll(".seg-btn").forEach(btn=>btn.addEventListener("click",()=>applyPreset(btn.dataset.key)));
+async function flushLog(){
+  if(logFlushing||!logBuf.length)return;
+  const data=logBuf.join("\n")+"\n";logBuf=[];
+  if(!hasNativeFs()){webLog.push(data);logStatus.textContent=T.logWeb;return;}
+  logFlushing=true;
+  try{
+    if(!logFile)logFile=`Download/FluteEcho-log-${dateStamp()}.txt`;
+    try{
+      await fsCall("appendFile",{path:logFile,directory:"EXTERNAL_STORAGE",data,encoding:"utf8"});
+    }catch{
+      // Android 11+ can't append to a same-named file this install didn't create (e.g. after reinstalling).
+      logFile=`Download/FluteEcho-log-${dateStamp()}-${timeStamp(new Date(),"")}.txt`;
+      await fsCall("writeFile",{path:logFile,directory:"EXTERNAL_STORAGE",data,encoding:"utf8",recursive:true});
+    }
+    logStatus.textContent=T.logOn(logFile);
+  }catch(e){
+    logStatus.textContent=T.logErr(e?.message||String(e));
+  }finally{logFlushing=false;}
+}
+function startLogTimers(){
+  stopLogTimers();
+  logSampleTimer=setInterval(sampleLog,LOG_SAMPLE_MS);
+  logFlushTimer=setInterval(flushLog,LOG_FLUSH_MS);
+}
+function stopLogTimers(){
+  if(logSampleTimer){clearInterval(logSampleTimer);logSampleTimer=null;}
+  if(logFlushTimer){clearInterval(logFlushTimer);logFlushTimer=null;}
+}
+function downloadWebLog(){
+  if(!webLog.length)return;
+  const url=URL.createObjectURL(new Blob(webLog,{type:"text/plain"}));
+  const a=document.createElement("a");
+  a.href=url;a.download=`FluteEcho-log-${dateStamp()}-${timeStamp(new Date(),"")}.txt`;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+  webLog=[];
+}
+async function setLogEnabled(on){
+  if(on===logEnabled)return;
+  if(!on){logEvent("LOG off");await flushLog();}
+  logEnabled=on;
+  logBtn.textContent=on?"ON":"OFF";logBtn.classList.toggle("on",on);
+  if(on){
+    logEvent(`LOG on ua="${navigator.userAgent}" live=${!!audioCtx} sr=${audioCtx?.sampleRate||"-"} worklet=${useWorklet} pedals=${activePedalList()}`);
+    if(analyserNode)startLogTimers();
+    logStatus.textContent=hasNativeFs()?T.logOff:T.logWeb;
+    flushLog();
+  }else{
+    stopLogTimers();logFile=null;downloadWebLog();
+    logStatus.textContent=T.logOff;
+  }
+}
 
 // ── EVENTS
 micBtn.addEventListener("click",async()=>{
+  micBtn.disabled=true;
   try{if(stream)await stopMic();else await startMic();}
-  catch(e){console.error(e);await stopMic().catch(()=>{});}
+  catch(e){
+    console.error(e);logEvent(`ERROR ${e?.name||""} ${e?.message||e}`);
+    await stopMic().catch(()=>{});setLive(false,true);
+  }finally{micBtn.disabled=false;}
 });
-volGain.addEventListener("input",()=>{updateLabels();sendParams();});
-echoAmt.addEventListener("input",()=>{updateLabels();sendParams();});
-delayMs.addEventListener("input",()=>{updateLabels();sendParams();});
-fbThresh.addEventListener("input",()=>updateLabels());
+gainEl.addEventListener("input",()=>{state.gain=Number(gainEl.value);renderGlobals();sendParams();saveState();});
+panelOnOff.addEventListener("click",()=>togglePedal(state.selected));
+fbThresh.addEventListener("input",()=>{state.fbThresh=Number(fbThresh.value);fbCands=[];renderGlobals();saveState();});
+trackGateEl.addEventListener("input",()=>{state.trackGate=Number(trackGateEl.value);renderGlobals();sendParams();saveState();});
+autoFbBtn.addEventListener("click",()=>{state.autoFb=!state.autoFb;fbCands=[];renderGlobals();saveState();});
+freezeBtn.addEventListener("click",()=>{
+  if(!workletNode)return;
+  workletNode.port.postMessage({cmd:"freeze"});
+  frozen=true;freezeUiLockUntil=performance.now()+200;updateFreezeUI();
+  logEvent("FREEZE");
+});
+function clearFreeze(){
+  workletNode?.port.postMessage({cmd:"clear"});
+  frozen=false;freezeUiLockUntil=performance.now()+200;updateFreezeUI();
+}
+clearBtn.addEventListener("click",()=>{clearFreeze();logEvent("FREEZE clear");});
 resetBtn.addEventListener("click",()=>{
-  presetKey=DEFAULTS.presetKey;volGain.value=String(DEFAULTS.gain);
-  applyPreset(presetKey);clearNotches();updateLabels();sendParams();
-});
-autoFbBtn.addEventListener("click",()=>{
-  autoFbEnabled=!autoFbEnabled;if(!autoFbEnabled)fbHistory=null;updateLabels();
+  if(!confirm(T.resetConfirm))return;
+  state.gain=DEFAULTS.gain;state.pedals=defaultPedals();state.selected="echo";
+  state.fbThresh=DEFAULTS.fbThresh;state.trackGate=DEFAULTS.trackGate;state.autoFb=DEFAULTS.autoFb;
+  clearFreeze();clearNotches();renderAll();sendParams();saveState();
+  logEvent("RESET");
 });
 specCanvas.addEventListener("click",e=>{
   resizeCanvas();if(cW===0)return;
   const rect=specCanvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
-  addNotch(Math.round(xToFreq((e.clientX-rect.left)*dpr)),"manual");
+  addNotch(xToFreq((e.clientX-rect.left)*dpr),"manual");
 });
-
-// ── LOG
-const LOG_MAX=120;
-let logEntries=[],logInterval=null,logPaused=false,logEnabled=false;
-
-function sampleLog(){
-  if(!analyserNode||!audioCtx)return;
-  const fftSize=analyserNode.fftSize,binCount=analyserNode.frequencyBinCount,sr=audioCtx.sampleRate;
-  const freqData=new Float32Array(binCount);analyserNode.getFloatFrequencyData(freqData);
-  let peakDb=-Infinity,peakHz=0,fluteDb=-Infinity,fluteHz=0;
-  for(let i=1;i<binCount;i++){
-    const hz=i*sr/fftSize,db=freqData[i];
-    if(db>peakDb){peakDb=db;peakHz=hz;}
-    if(hz>=FLUTE_LO&&hz<=FLUTE_HI&&db>fluteDb){fluteDb=db;fluteHz=hz;}
-  }
-  if(peakDb<-75)return;
-  const now=new Date();
-  const ts=`${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}:${String(now.getSeconds()).padStart(2,"0")}`;
-  logEntries.push({ts,peakHz:Math.round(peakHz),peakDb:Math.round(peakDb),fluteHz:Math.round(fluteHz),fluteDb:Math.round(fluteDb)});
-  if(logEntries.length>LOG_MAX)logEntries.shift();
-  if(!logPaused)renderLog();
-}
-function renderLog(){
-  const el=$("logBody");if(!el)return;
-  if(!logEnabled){el.textContent=T.logDisabled;return;}
-  if(logEntries.length===0){el.textContent=T.noData;return;}
-  el.textContent=[...logEntries].reverse().slice(0,60).map(e=>{
-    const flag=e.peakHz>FLUTE_HI&&e.peakDb>e.fluteDb+8?"  ⚡":"";
-    return`${e.ts}  ${fmtHz(e.peakHz)}Hz ${e.peakDb}dB  flauta:${fmtHz(e.fluteHz)}Hz ${e.fluteDb}dB${flag}`;
-  }).join("\n");
-}
-function startLog(){stopLog();logInterval=setInterval(sampleLog,2000);}
-function stopLog(){if(logInterval){clearInterval(logInterval);logInterval=null;}}
-
-logEnableBtn.addEventListener("click",()=>{
-  logEnabled=!logEnabled;
-  logEnableBtn.textContent=logEnabled?"ON":"OFF";
-  logEnableBtn.classList.toggle("on",logEnabled);
-  if(logEnabled&&stream)startLog();else stopLog();
-  renderLog();
-});
-logPauseBtn.addEventListener("click",()=>{
-  logPaused=!logPaused;
-  logPauseBtn.textContent=logPaused?T.resume:T.pause;
-  logPauseBtn.classList.toggle("on",logPaused);
-  if(!logPaused)renderLog();
-});
-logCopyBtn.addEventListener("click",()=>{
-  navigator.clipboard?.writeText(logEntries.map(e=>`${e.ts}\t${e.peakHz}Hz\t${e.peakDb}dB\t${e.fluteHz}Hz\t${e.fluteDb}dB`).join("\n"))
-    .then(()=>console.info(T.logCopied)).catch(()=>console.warn(T.logCopyErr));
-});
-logClearBtn.addEventListener("click",()=>{logEntries=[];renderLog();});
+$("fbCard").addEventListener("toggle",()=>{if($("fbCard").open)requestAnimationFrame(()=>drawSpectrum(null));});
+logBtn.addEventListener("click",()=>setLogEnabled(!logEnabled));
+document.addEventListener("visibilitychange",()=>{if(document.hidden)flushLog();});
 
 // ── INIT
-const savedTheme=localStorage.getItem("fe-theme")||"dark";
-applyTheme(savedTheme);
-applyI18n();updateLabels();setLive(false);renderLog();
+applyTheme(localStorage.getItem("fe-theme")||"dark");
+loadState();
+buildBoard();applyI18n();renderNotchChips();renderAll();setLive(false);
 })();
 </script>
 </body>

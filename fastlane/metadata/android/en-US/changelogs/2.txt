@@ -1,0 +1,3 @@
+Pedalboard: Echo (Room/Cathedral/Canyon), Shimmer, Swell, Sub octave, Strings and Pad (freeze). Combine several pedals.
+Improved anti-feedback detection (precise notch placement, no clicks, works with screen off).
+Settings are remembered. Optional debug log to the Downloads folder.
