@@ -183,8 +183,20 @@
       display:grid;gap:8px;padding:8px;border-radius:24px;
       background:var(--surface-high);box-shadow:0 4px 16px rgba(0,0,0,.35);
     }
-    .freeze-bar[hidden],.fb-row[hidden]{display:none;}
+    .freeze-bar[hidden],.fb-row[hidden],.loop-row[hidden]{display:none;}
     .fb-row{display:grid;grid-template-columns:2fr 1fr;gap:8px;}
+    .loop-row{display:grid;grid-template-columns:2fr 1fr 48px;gap:8px;}
+    .loop-row button{height:48px;border-radius:14px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;}
+    .loop-rec{
+      position:relative;overflow:hidden;color:var(--on-surface);
+      background:linear-gradient(90deg,color-mix(in srgb,var(--primary) 30%,transparent) var(--p,0%),var(--surface-highest) var(--p,0%));
+    }
+    .loop-rec .slot{font-weight:700;opacity:.7;}
+    .loop-rec.rec{background:var(--error);color:#fff;animation:pulse 1.2s ease-in-out infinite;}
+    .loop-rec.od{background:linear-gradient(90deg,var(--ice) var(--p,0%),color-mix(in srgb,var(--ice) 55%,transparent) var(--p,0%));color:#002433;}
+    .loop-play,.loop-clear{background:var(--surface-highest);}
+    .loop-play.on{background:var(--primary-container);color:var(--on-primary-container);}
+    .loop-row button:disabled{opacity:.38;}
     .hold-btn{
       width:100%;height:48px;margin-top:14px;border-radius:14px;border:1px solid var(--outline-var);
       font-size:15px;font-weight:600;color:var(--on-surface-var);display:flex;align-items:center;justify-content:center;gap:10px;
@@ -323,6 +335,7 @@
       <button class="freeze-btn" id="frzBtn" aria-pressed="false"><span class="led"></span><span id="frzLabel">Freeze</span></button>
       <button class="clear-btn" id="frzClearBtn">Release</button>
     </div>
+    <div id="loopRows" style="display:contents"></div>
   </div>
 </div>
 <script>
@@ -340,10 +353,12 @@ const T=({
     media:"Música de fondo",mediaHint:"Controla Spotify, YouTube u otra app que esté sonando.",mediaWeb:"Disponible en la app de Android.",
     mediaPrev:"Anterior",mediaPlay:"Play / pausa",mediaNext:"Siguiente",
     on:"Encendido",off:"Apagado",freeze:"Congelar",freezeMore:"Congelar +",clear:"Soltar",
+    loopRec:"Grabar",loopClose:"Cerrar loop",loopOd:"Sobregrabar",loopOdOn:"Sobregrabando",loopPlay:"Play",loopStop:"Stop",loopClear:"Borrar loop",
+    loopClearConfirm:s=>`¿Borrar el loop ${s}?`,
     fbSummary:(auto,n)=>`Anti-acople · ${auto?"automático":"apagado"}${n?` · ${n} ${n===1?"filtro":"filtros"}`:""}`,
     autoFb:"Detección automática",sensitivity:"Sensibilidad",noFilters:"Sin filtros activos",tapFilter:"tocá o arrastrá para filtrar",
     settings:"Ajustes",logToFile:"Log de depuración a archivo",synthGate:"Umbral de detección de notas",
-    synthGateHint:"Subilo si el Synth se dispara solo con el sonido del parlante; bajalo si no reconoce tus notas.",
+    synthGateHint:"Subilo si los efectos reaccionan solos al sonido del parlante; bajalo si no reconoce tus notas.",
     reset:"Restaurar valores de fábrica",resetConfirm:"¿Volver todos los pedales y ajustes a sus valores iniciales?",
     logOff:"Guarda frecuencias, acoples detectados y filtros en la carpeta Descargas.",
     logOn:f=>`Escribiendo en ${f}`,logErr:m=>`No se pudo escribir el log: ${m}`,
@@ -351,26 +366,68 @@ const T=({
     compatHint:"Este dispositivo sólo soporta el pedal Eco.",
     pedalNames:{
       echo:["Eco","repeticiones y espacio"],crescendo:["Crescendo","auto swell por nota"],freeze:["Freeze","sostener la nota"],
-      harmony:["Armonizador","voces paralelas"],synth:["Synth","la flauta toca otro instrumento"],
+      harmony:["Armonizador","voces paralelas"],pog:["POG","octavas estilo EHX Nano POG"],sy:["Strings & Organ","estilo BOSS SY-200"],
+      multi:["Multi","estilo Digitech RP55"],fork:["Pitch Fork","dos voces estilo EHX Pitch Fork+"],
+      bd:["Blues Driver","overdrive estilo BOSS BD-2"],cheese:["Cheese Ball","fuzz estilo JHS"],noc:["Nocturne","reverb estilo Keeley"],looper:["Looper","2 memorias que evolucionan"],
     },
     pedalDesc:{
       echo:"Repite lo que tocás. Espacio suma una reverb amplia y Shimmer le agrega brillo una octava arriba. Hold congela la cola de la reverb para que siga sonando mientras tocás encima.",
       crescendo:"Cada nota nueva arranca en silencio y crece hasta su volumen, como un arco de violín. Se aplica también al eco y la reverb.",
       freeze:"Tocá una nota y apretá Congelar (abajo): esa nota queda sonando sostenida mientras seguís tocando. Apretalo otra vez sobre otra nota para armar un acorde. Soltar la apaga.",
       harmony:"Agrega una o dos voces que siguen tu melodía a un intervalo fijo: octavas, quintas o un acorde.",
-      synth:"Escucha la nota que tocás y la reproduce con otro instrumento. El volumen sigue tu forma de tocar.",
-      shimmer:"Reverb larga que suma una octava arriba en la cola: suena como cuerdas o un coro de fondo.",
-      swell:"Cada nota entra despacio, como un arco de violín, sin el golpe de aire del comienzo.",
-      sub:"Agrega la misma nota una octava más grave debajo de la flauta, para dar cuerpo.",
-      strings:"Escucha la nota que tocás y la acompaña con cello y violines sintetizados.",
-      pad:"Con el pedal encendido aparece abajo el botón Pad: graba el último segundo y medio y lo deja sonando de fondo mientras seguís tocando. Tocalo otra vez para sumar otra capa. Soltar lo apaga de a poco.",
+      pog:"Suma una octava abajo y una arriba de todo lo que tocás, sin tener que reconocer la nota: sigue trinos y glissandos. Con las dos juntas suena a órgano.",
+      sy:"Convierte tu sonido en cuerdas u órgano. Se arma con la propia flauta (no con osciladores), así que nunca toca una nota equivocada. Subida controla qué tan lento entra, como un arco.",
+      fork:"Dos voces que transponen todo lo que tocás hasta 3 octavas arriba o abajo, cada una con su intervalo y volumen. Detune las desafína en direcciones opuestas para engordar el sonido.",
+      bd:"Overdrive cálido y dinámico: con Gain bajo, soplar suave suena limpio y soplar fuerte rompe. Tiene compuerta de ruido para no acoplar entre notas.",
+      cheese:"Fuzz de los años 90 con cuatro sabores (el selector de modo). Tiene compuerta de ruido; igual bajá el volumen si el parlante está cerca.",
+      looper:"Dos memorias de loop (A y B) con botones abajo: Grabar, tocar de nuevo para cerrar el loop, y Sobregrabar para sumar capas. Desgaste hace que cada vuelta se apague un poco (Frippertronics) y Movimiento lo hace cambiar solo con el tiempo. Con A y B de distinto largo se desfasan y nunca suenan igual, como los loops de cinta de Brian Eno. Se guardan aunque cierres la app.",
+      noc:"Reverb con tres modos: Nocturne (ecos modulados que florecen en una cola larga y etérea), Spring (resorte) y Plate (placa). Va al final de la cadena, después del eco.",
+      multi:"Sonidos combinados como los de una pedalera multiefecto: cada uno mezcla distorsión, filtros, cambio de altura, modulación, eco y reverb. Elegí uno y ajustalo con las perillas.",
     },
+    patchDesc:{
+    cheese:[
+      "Modo off: brillante y sucio, sin control de tono.",
+      "Modo 1: medios recortados, redondo como un Big Muff.",
+      "Modo 2: medios realzados, corta en cualquier mezcla.",
+      "Modo 3: fuzz con compuerta, mordiente y que escupe.",
+    ],
+    noc:[
+      "Ecos modulados que se convierten en una reverb larga y etérea.",
+      "Reverb de resorte, con el goteo característico. Más corta y oscura.",
+      "Reverb de placa de estudio: densa y brillante.",
+    ],
+    sy:[
+      "Sección de cuerdas: varias voces apenas desafinadas, con un poco de octava grave.",
+      "Cuerdas graves, tipo cellos y contrabajos: sobre todo la octava de abajo.",
+      "Órgano de registros (octava abajo, tu altura y octava arriba) con Leslie lento.",
+      "Órgano con Leslie rápido y un poco saturado, más rockero.",
+    ],
+    multi:[
+      "Suma una quinta justa arriba de cada nota, con eco: abierto, soñador, un poco medieval.",
+      "Eco rítmico en tresillos con un chorus suave y algo de crunch. Ideal para armar grooves.",
+      "Chorus profundo con varias repeticiones: como tocar bajo el agua.",
+      "Cada nota entra deslizándose desde otra altura, como una guitarra pedal steel. Inestable a propósito.",
+      "Flauta distorsionada con un flanger metálico y un poco de eco.",
+      "Un phaser que barre lento desde que empieza cada nota: sostené para escuchar cómo cambia. Tocando rápido suena como una distorsión sutil.",
+      "Delicado y flotante: eco corto, chorus y una reverb con shimmer. El favorito para tocar en vivo.",
+      "Wah automático que abre y cierra solo, con eco: la flauta parece hablar.",
+      "Saltos de altura robóticos y al azar. Raro a propósito.",
+      "Distorsión fuerte. Tiene compuerta de ruido para que no acople entre notas, pero bajá el volumen si el parlante está cerca.",
+    ]},
     presets:{
       echo:{room:"Sala",cathedral:"Catedral",canyon:"Cañón",celestial:"Celestial"},
       crescendo:{soft:"Suave",bowed:"Violín",slow:"Lento"},
       freeze:{still:"Estático",alive:"Vivo",ethereal:"Etéreo"},
       harmony:{octaves:"Octavas",fifths:"Quintas",power:"Power",major:"Mayor",minor:"Menor"},
-      synth:{strings:"Cuerdas",choir:"Coro",organ:"Órgano",bass:"Bajo"},
+      fork:{fifth:"5ta + detune",octaves:"Octavas",baritone:"Barítono",deep:"Grave",madness:"Locura"},
+      bd:{edge:"Al límite",blues:"Blues",crunch:"Crunch"},
+      cheese:{trashy:"Off",mozzarella:"Mozzarella",velveeta:"Cheddar",gorgonzola:"Gorgonzola"},
+      noc:{nocturne:"Nocturne",spring:"Spring",plate:"Plate"},
+      looper:{classic:"Clásico",fripp:"Frippertronics",evolve:"Evolutivo"},
+      pog:{organ:"Órgano",twelve:"12 cuerdas",bass:"Bajo",up:"Octava arriba"},
+      sy:{strings:"Cuerdas",low:"Cuerdas graves",organ:"Órgano",rotary:"Órgano rotativo"},
+      multi:{fifth:"Quinta acústica",triplet:"Triplet Chunk",fathoms:"20 Fathoms",steel:"Pedal Steel",flange:"Power Flange",
+        phase:"Crunchy Phase",chorus:"Chorus acústico",wah:"Otto Wah",whammy:"Whammy Time",fuzz:"Fuzz"},
     },
     knobs:{
       echo:{mix:["Cantidad","Cuánto se escucha el eco"],time:["Distancia","Tiempo entre cada repetición"],repeats:["Repeticiones","Cuántas veces se repite antes de apagarse"],
@@ -378,7 +435,18 @@ const T=({
       crescendo:{attack:["Subida","Cuánto tarda cada nota en llegar a su volumen"],sens:["Sensibilidad","Más alta: reacciona a cada articulación; más baja: solo a notas nuevas"]},
       freeze:{volume:["Volumen","Volumen de lo congelado"],move:["Movimiento","Leve variación para que suene vivo y no estático"],fade:["Fundido","Cuánto tarda en aparecer y desaparecer"]},
       harmony:{v1:["Voz 1","Volumen de la primera voz"],v2:["Voz 2","Volumen de la segunda voz"]},
-      synth:{amount:["Cantidad","Volumen del instrumento"],octave:["Octava","0 = tu misma altura; −1 y −2 más grave"]},
+      fork:{dry:["Dry","Volumen de tu flauta"],v1:["Shift 1","Volumen de la voz 1"],i1:["Intervalo 1","Semitonos de la voz 1 (±12 = una octava)"],
+        v2:["Shift 2","Volumen de la voz 2"],i2:["Intervalo 2","Semitonos de la voz 2"],detune:["Detune","Desafinación en cents, opuesta en cada voz"]},
+      bd:{level:["Level","Volumen de salida"],tone:["Tone","Más oscuro o más brillante"],gain:["Gain","Cuánto satura"]},
+      cheese:{volume:["Volume","Volumen de salida"],gain:["Gain","Cuánto fuzz"],tone:["Tone","Más oscuro o más brillante (no actúa en modo Off)"]},
+      looper:{level:["Volumen","Volumen de los loops"],decay:["Desgaste","Cuánto se apaga en cada vuelta (0 = queda igual para siempre)"],
+        move:["Movimiento","Variación automática de filtro, paneo y cinta"]},
+      noc:{level:["Level","Volumen de la reverb"],decay:["Decay","Largo de la cola"],tone:["Tone","Cola más oscura o más brillante"],mod:["Modulación","Movimiento en la cola"]},
+      pog:{dry:["Dry","Volumen de tu flauta"],sub:["Sub octava","Volumen de la octava de abajo"],up:["Octava arriba","Volumen de la octava de arriba"]},
+      sy:{level:["Nivel","Volumen de las cuerdas u órgano"],dry:["Dry","Volumen de tu flauta"],
+        attack:["Subida","Qué tan lento entra cada nota"],tone:["Tono","Más oscuro o más brillante"]},
+      multi:{mix:["Cantidad","Cuánto efecto: 0 = flauta limpia"],depth:["Intensidad","Profundidad de la modulación, la distorsión o el cambio de altura"],
+        rate:["Velocidad","Velocidad de la modulación (en Triplet Chunk: el tempo)"],echo:["Eco","Volumen de las repeticiones del sonido"]},
     },
     hold:"Hold",
     noteNames:["Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"],
@@ -393,10 +461,12 @@ const T=({
     media:"Background music",mediaHint:"Controls Spotify, YouTube or whatever app is playing.",mediaWeb:"Available in the Android app.",
     mediaPrev:"Previous",mediaPlay:"Play / pause",mediaNext:"Next",
     on:"On",off:"Off",freeze:"Freeze",freezeMore:"Freeze +",clear:"Release",
+    loopRec:"Record",loopClose:"Close loop",loopOd:"Overdub",loopOdOn:"Overdubbing",loopPlay:"Play",loopStop:"Stop",loopClear:"Clear loop",
+    loopClearConfirm:s=>`Clear loop ${s}?`,
     fbSummary:(auto,n)=>`Anti-feedback · ${auto?"automatic":"off"}${n?` · ${n} ${n===1?"filter":"filters"}`:""}`,
     autoFb:"Automatic detection",sensitivity:"Sensitivity",noFilters:"No active filters",tapFilter:"tap or drag to filter",
     settings:"Settings",logToFile:"Debug log to file",synthGate:"Note detection gate",
-    synthGateHint:"Raise it if the Synth triggers by itself from the speaker; lower it if it doesn't pick up your notes.",
+    synthGateHint:"Raise it if the effects react by themselves to the speaker; lower it if it doesn't pick up your notes.",
     reset:"Restore factory settings",resetConfirm:"Reset all pedals and settings to their defaults?",
     logOff:"Saves frequencies, detected feedback and filters to the Downloads folder.",
     logOn:f=>`Writing to ${f}`,logErr:m=>`Could not write log: ${m}`,
@@ -404,26 +474,68 @@ const T=({
     compatHint:"This device only supports the Echo pedal.",
     pedalNames:{
       echo:["Echo","repeats and space"],crescendo:["Crescendo","per-note auto swell"],freeze:["Freeze","sustain the note"],
-      harmony:["Harmonizer","parallel voices"],synth:["Synth","flute plays another instrument"],
+      harmony:["Harmonizer","parallel voices"],pog:["POG","EHX Nano POG style octaves"],sy:["Strings & Organ","BOSS SY-200 style"],
+      multi:["Multi","Digitech RP55 style"],fork:["Pitch Fork","two voices, EHX Pitch Fork+ style"],
+      bd:["Blues Driver","BOSS BD-2 style overdrive"],cheese:["Cheese Ball","JHS style fuzz"],noc:["Nocturne","Keeley style reverb"],looper:["Looper","2 evolving memories"],
     },
     pedalDesc:{
       echo:"Repeats what you play. Space adds a wide reverb and Shimmer adds sparkle an octave up. Hold freezes the reverb tail so it keeps ringing while you play over it.",
       crescendo:"Each new note starts silent and swells up to full volume, like a violin bow. Also applies to the echo and reverb.",
       freeze:"Play a note and press Freeze (bottom): that note keeps sustaining while you keep playing. Press it again on another note to build a chord. Release turns it off.",
       harmony:"Adds one or two voices that follow your melody at a fixed interval: octaves, fifths or a chord.",
-      synth:"Listens to the note you play and plays it with another instrument. Its volume follows your dynamics.",
-      shimmer:"Long reverb with an octave added in the tail: sounds like strings or a choir behind you.",
-      swell:"Each note fades in slowly, like a violin bow, without the initial breath attack.",
-      sub:"Adds the same note one octave lower under the flute, for body.",
-      strings:"Listens to the note you play and accompanies it with synth cello and violins.",
-      pad:"While this pedal is on, a Pad button appears at the bottom: it records the last second and a half and keeps it playing as a background while you keep playing. Tap it again to add a layer. Release fades it out.",
+      pog:"Adds an octave below and an octave above everything you play, without needing to recognize the note: it follows trills and glissandos. With both it sounds like an organ.",
+      sy:"Turns your sound into strings or organ. It is built from the flute itself (not oscillators), so it never plays a wrong note. Attack sets how slowly it comes in, like a bow.",
+      fork:"Two voices that transpose everything you play up to 3 octaves up or down, each with its own interval and level. Detune pulls them apart in opposite directions to fatten the sound.",
+      bd:"Warm, dynamic overdrive: at low Gain, blowing softly stays clean and blowing hard breaks up. It has a noise gate so it doesn't feed back between notes.",
+      cheese:"90s fuzz with four flavours (the mode selector). It has a noise gate; still, turn the volume down if the speaker is close.",
+      looper:"Two loop memories (A and B) with buttons at the bottom: Record, tap again to close the loop, and Overdub to add layers. Decay fades each pass a little (Frippertronics) and Movement makes it change by itself over time. With A and B of different lengths they drift apart and never sound the same, like Brian Eno's tape loops. They are kept even if you close the app.",
+      noc:"Reverb with three modes: Nocturne (modulated echoes blooming into a long, ethereal tail), Spring and Plate. It sits at the end of the chain, after the echo.",
+      multi:"Combined sounds like a multi-effects unit: each one mixes distortion, filters, pitch shifting, modulation, echo and reverb. Pick one and tweak it with the knobs.",
     },
+    patchDesc:{
+    cheese:[
+      "Off mode: bright and trashy, no tone control.",
+      "Mode 1: scooped mids, round like a Big Muff.",
+      "Mode 2: boosted mids, cuts through any mix.",
+      "Mode 3: gated fuzz that bites and spits.",
+    ],
+    noc:[
+      "Modulated echoes that turn into a long, ethereal reverb.",
+      "Spring reverb with its characteristic drip. Shorter and darker.",
+      "Studio plate reverb: dense and bright.",
+    ],
+    sy:[
+      "String section: several slightly detuned voices with a bit of low octave.",
+      "Low strings, like cellos and basses: mostly the octave below.",
+      "Drawbar organ (octave below, your pitch and octave above) with a slow Leslie.",
+      "Organ with a fast, slightly overdriven Leslie, more rock.",
+    ],
+    multi:[
+      "Adds a perfect fifth above every note, with echo: open, dreamy, slightly medieval.",
+      "Rhythmic triplet echo with a soft chorus and a bit of crunch. Great for building grooves.",
+      "Deep chorus with several repeats: like playing underwater.",
+      "Every note slides in from another pitch, like a pedal steel guitar. Unstable on purpose.",
+      "Distorted flute with a metallic flanger and a bit of echo.",
+      "A phaser that slowly sweeps from the start of each note: sustain to hear it change. Played fast it sounds like subtle distortion.",
+      "Delicate and floaty: short echo, chorus and a shimmering reverb. The favourite for live playing.",
+      "Automatic wah that opens and closes by itself, with echo: the flute seems to talk.",
+      "Random, robotic pitch jumps. Weird on purpose.",
+      "Heavy distortion. It has a noise gate so it doesn't feed back between notes, but turn the volume down if the speaker is close.",
+    ]},
     presets:{
       echo:{room:"Room",cathedral:"Cathedral",canyon:"Canyon",celestial:"Celestial"},
       crescendo:{soft:"Soft",bowed:"Bowed",slow:"Slow"},
       freeze:{still:"Still",alive:"Alive",ethereal:"Ethereal"},
       harmony:{octaves:"Octaves",fifths:"Fifths",power:"Power",major:"Major",minor:"Minor"},
-      synth:{strings:"Strings",choir:"Choir",organ:"Organ",bass:"Bass"},
+      fork:{fifth:"5th + detune",octaves:"Octaves",baritone:"Baritone",deep:"Deep",madness:"Madness"},
+      bd:{edge:"Edge",blues:"Blues",crunch:"Crunch"},
+      cheese:{trashy:"Off",mozzarella:"Mozzarella",velveeta:"Cheddar",gorgonzola:"Gorgonzola"},
+      noc:{nocturne:"Nocturne",spring:"Spring",plate:"Plate"},
+      looper:{classic:"Classic",fripp:"Frippertronics",evolve:"Evolving"},
+      pog:{organ:"Organ",twelve:"12-string",bass:"Bass",up:"Octave up"},
+      sy:{strings:"Strings",low:"Low strings",organ:"Organ",rotary:"Rotary organ"},
+      multi:{fifth:"Acoustic 5th",triplet:"Triplet Chunk",fathoms:"20 Fathoms",steel:"Pedal Steel",flange:"Power Flange",
+        phase:"Crunchy Phase",chorus:"Acoustic Chorus",wah:"Otto Wah",whammy:"Whammy Time",fuzz:"Fuzz"},
     },
     knobs:{
       echo:{mix:["Amount","How loud the echo is"],time:["Distance","Time between repeats"],repeats:["Repeats","How many times it repeats before fading"],
@@ -431,7 +543,18 @@ const T=({
       crescendo:{attack:["Swell time","How long each note takes to reach full volume"],sens:["Sensitivity","Higher reacts to every articulation; lower only to new notes"]},
       freeze:{volume:["Volume","Level of the frozen sound"],move:["Movement","Slight variation so it sounds alive, not static"],fade:["Fade","How long it takes to appear and disappear"]},
       harmony:{v1:["Voice 1","Level of the first voice"],v2:["Voice 2","Level of the second voice"]},
-      synth:{amount:["Amount","Instrument level"],octave:["Octave","0 = your pitch; −1 and −2 lower"]},
+      fork:{dry:["Dry","Level of your flute"],v1:["Shift 1","Level of voice 1"],i1:["Interval 1","Semitones for voice 1 (±12 = one octave)"],
+        v2:["Shift 2","Level of voice 2"],i2:["Interval 2","Semitones for voice 2"],detune:["Detune","Detune in cents, opposite on each voice"]},
+      bd:{level:["Level","Output level"],tone:["Tone","Darker or brighter"],gain:["Gain","How much it breaks up"]},
+      cheese:{volume:["Volume","Output level"],gain:["Gain","How much fuzz"],tone:["Tone","Darker or brighter (inactive in Off mode)"]},
+      looper:{level:["Level","Level of the loops"],decay:["Decay","How much it fades each pass (0 = stays forever)"],
+        move:["Movement","Automatic filter, pan and tape variation"]},
+      noc:{level:["Level","Reverb level"],decay:["Decay","Length of the tail"],tone:["Tone","Darker or brighter tail"],mod:["Modulation","Movement in the tail"]},
+      pog:{dry:["Dry","Level of your flute"],sub:["Sub octave","Level of the octave below"],up:["Octave up","Level of the octave above"]},
+      sy:{level:["Level","Level of the strings or organ"],dry:["Dry","Level of your flute"],
+        attack:["Attack","How slowly each note comes in"],tone:["Tone","Darker or brighter"]},
+      multi:{mix:["Amount","How much effect: 0 = clean flute"],depth:["Intensity","Depth of the modulation, distortion or pitch shift"],
+        rate:["Speed","Modulation speed (in Triplet Chunk: the tempo)"],echo:["Echo","Level of the sound's repeats"]},
     },
     hold:"Hold",
     noteNames:["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],
@@ -441,7 +564,7 @@ const T=({
 // ── PEDALS
 const pct=v=>`${Math.round(v*100)}%`,ms=v=>`${Math.round(v)} ms`,sec=v=>`${Number(v).toFixed(1)} s`;
 const K=(k,min,max,step,def,fmt=pct)=>({k,min,max,step,def,fmt});
-const octFmt=v=>v===0?"0":`${v>0?"+":"−"}${Math.abs(v)} oct`;
+const semiFmt=v=>v===0?"0":`${v>0?"+":"−"}${Math.abs(v)} st`;
 const PEDALS={
   echo:{
     knobs:[K("mix",0,1,.01,.25),K("time",50,800,5,180,ms),K("repeats",0,.85,.01,.35),K("space",0,1,.01,0),K("shimmer",0,.8,.01,0)],
@@ -449,6 +572,17 @@ const PEDALS={
       celestial:{mix:.3,time:420,repeats:.5,space:.6,shimmer:.55}},
     def:"room",hold:true,
     engine:v=>({wet:v.mix,delayMs:v.time,feedback:v.repeats,spaceMix:v.space,spaceDecay:2+v.space*8,shimmer2:v.shimmer}),
+  },
+  noc:{
+    knobs:[K("level",0,1,.01,.5),K("decay",0,1,.01,.5),K("tone",0,1,.01,.5),K("mod",0,1,.01,.3)],extra:[K("mode",0,2,1,0)],
+    presets:{nocturne:{mode:0,decay:.5,tone:.5,mod:.3},spring:{mode:1,decay:.4,tone:.45,mod:.1},plate:{mode:2,decay:.5,tone:.6,mod:.2}},
+    def:"nocturne",patches:true,typeKey:"mode",
+    engine:v=>({nocOn:1,nocMode:v.mode,nocLevel:v.level,nocDecay:v.decay,nocTone:v.tone,nocMod:v.mod}),
+  },
+  looper:{
+    knobs:[K("level",0,1,.01,.8),K("decay",0,1,.01,0),K("move",0,1,.01,0)],
+    presets:{classic:{decay:0,move:0},fripp:{decay:.25,move:.2},evolve:{decay:.1,move:.7}},
+    def:"classic",engine:v=>({loopOn:1,loopLevel:v.level,loopDecay:v.decay,loopMove:v.move}),
   },
   crescendo:{
     knobs:[K("attack",150,2500,25,700,ms),K("sens",0,1,.01,.5)],
@@ -465,17 +599,52 @@ const PEDALS={
     presets:{octaves:{i1:-12,i2:12},fifths:{i1:-5,i2:7},power:{i1:-12,i2:7},major:{i1:4,i2:7},minor:{i1:3,i2:7}},
     def:"power",engine:v=>({h1Mix:v.v1,h2Mix:v.v2,h1Int:v.i1,h2Int:v.i2}),
   },
-  synth:{
-    knobs:[K("amount",0,1,.01,.6),K("octave",-2,1,1,0,octFmt)],extra:[K("type",0,3,1,0)],
-    presets:{strings:{type:0},choir:{type:1},organ:{type:2},bass:{type:3,octave:-1}},
-    def:"strings",engine:v=>({synMix:v.amount,synType:v.type,synOct:v.octave}),
+  pog:{
+    knobs:[K("dry",0,1,.01,.8),K("sub",0,1,.01,.6),K("up",0,1,.01,.6)],
+    presets:{organ:{dry:.8,sub:.6,up:.6},twelve:{dry:1,sub:0,up:.6},bass:{dry:.4,sub:1,up:0},up:{dry:.5,sub:0,up:1}},
+    def:"organ",engine:v=>({pogOn:1,pogDry:v.dry,pogSub:v.sub,pogUp:v.up}),
+  },
+  fork:{
+    knobs:[K("dry",0,1,.01,.8),K("v1",0,1,.01,.6),K("i1",-36,36,1,7,semiFmt),K("v2",0,1,.01,.6),K("i2",-36,36,1,0,semiFmt),
+      K("detune",0,50,1,12,v=>`${Math.round(v)} ¢`)],
+    presets:{fifth:{dry:.8,v1:.6,i1:7,v2:.6,i2:0,detune:12},octaves:{dry:.8,v1:.6,i1:12,v2:.6,i2:-12,detune:0},
+      baritone:{dry:0,v1:1,i1:-7,v2:0,i2:0,detune:0},deep:{dry:.6,v1:.8,i1:-12,v2:.5,i2:-24,detune:0},
+      madness:{dry:.3,v1:.7,i1:24,v2:.7,i2:-36,detune:30}},
+    def:"fifth",engine:v=>({forkOn:1,forkDry:v.dry,forkV1:v.v1,forkV2:v.v2,forkI1:v.i1,forkI2:v.i2,forkDetune:v.detune}),
+  },
+  sy:{
+    knobs:[K("level",0,1,.01,.7),K("dry",0,1,.01,.8),K("attack",0,1,.01,.35),K("tone",0,1,.01,.6)],extra:[K("type",0,3,1,0)],
+    presets:{strings:{type:0,attack:.35,tone:.6},low:{type:1,attack:.45,tone:.4},organ:{type:2,attack:0,tone:.7},rotary:{type:3,attack:0,tone:.75}},
+    def:"strings",patches:true,
+    engine:v=>({syOn:1,syType:v.type,syLevel:v.level,syDry:v.dry,syAttack:v.attack,syTone:v.tone}),
+  },
+  bd:{
+    knobs:[K("level",0,1,.01,.5),K("tone",0,1,.01,.5),K("gain",0,1,.01,.4)],
+    presets:{edge:{gain:.15,tone:.55},blues:{gain:.45,tone:.5},crunch:{gain:.8,tone:.4}},
+    def:"blues",engine:v=>({bdOn:1,bdLevel:v.level,bdTone:v.tone,bdGain:v.gain}),
+  },
+  cheese:{
+    knobs:[K("volume",0,1,.01,.5),K("gain",0,1,.01,.6),K("tone",0,1,.01,.5)],extra:[K("mode",0,3,1,1)],
+    presets:{trashy:{mode:0},mozzarella:{mode:1},velveeta:{mode:2},gorgonzola:{mode:3,gain:.85}},
+    def:"mozzarella",patches:true,typeKey:"mode",
+    engine:v=>({cbOn:1,cbVolume:v.volume,cbGain:v.gain,cbTone:v.tone,cbMode:v.mode}),
+  },
+  multi:{
+    knobs:[K("mix",0,1,.01,.9),K("depth",0,1,.01,.5),K("rate",0,1,.01,.5),K("echo",0,1,.01,.35)],extra:[K("type",0,9,1,6)],
+    presets:{fifth:{type:0,mix:.9,depth:.5,rate:.5,echo:.45},triplet:{type:1,mix:.9,depth:.5,rate:.5,echo:.55},
+      fathoms:{type:2,mix:.9,depth:.6,rate:.5,echo:.45},steel:{type:3,mix:1,depth:.5,rate:.5,echo:.25},
+      flange:{type:4,mix:1,depth:.5,rate:.5,echo:.25},phase:{type:5,mix:1,depth:.5,rate:.5,echo:0},
+      chorus:{type:6,mix:.9,depth:.5,rate:.5,echo:.35},wah:{type:7,mix:1,depth:.6,rate:.5,echo:.3},
+      whammy:{type:8,mix:1,depth:.6,rate:.5,echo:.2},fuzz:{type:9,mix:1,depth:.5,rate:.5,echo:0}},
+    def:"chorus",patches:true,
+    engine:v=>({mfxOn:1,mfxType:v.type,mfxMix:v.mix,mfxDepth:v.depth,mfxRate:v.rate,mfxEcho:v.echo}),
   },
 };
 const PEDAL_IDS=Object.keys(PEDALS);
 const paramsOf=id=>[...PEDALS[id].knobs,...(PEDALS[id].extra||[])];
 const ENGINE_BASE={wet:0,delayMs:300,feedback:.35,
   spaceMix:0,spaceDecay:5,shimmer2:0,cresMs:0,cresSens:.5,frzLevel:0,frzMove:.35,frzFade:.8,
-  h1Mix:0,h2Mix:0,h1Int:-12,h2Int:7,synMix:0,synType:0,synOct:0};
+  h1Mix:0,h2Mix:0,h1Int:-12,h2Int:7,mfxOn:0,pogOn:0,syOn:0,forkOn:0,bdOn:0,cbOn:0,nocOn:0,loopOn:0};
 
 // ── STATE (persisted)
 const STORE_KEY="fe-state-v3";
@@ -630,7 +799,14 @@ const PEDAL_ICONS={
   crescendo:'<path d="M3 12 21 4M3 12l18 8"/><circle cx="3.5" cy="12" r="1.2"/>',
   freeze:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3"/>',
   harmony:'<path d="M3 19h18M3 13h18M3 7h18"/><circle cx="7" cy="19" r="2"/><circle cx="12" cy="13" r="2"/><circle cx="17" cy="7" r="2"/>',
-  synth:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M8 13v6M12 13v6M16 13v6"/>',
+  pog:'<path d="M12 3v18M5 9v12M19 3v12"/><circle cx="12" cy="12" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/>',
+  fork:'<path d="M8 3v7a4 4 0 0 0 8 0V3M12 14v7"/>',
+  bd:'<path d="M3 12c3-6 5-6 6 0s3 6 6 0 5-6 6 0"/>',
+  cheese:'<path d="M3 18 21 9v9H3z"/><circle cx="9" cy="15" r="1.3"/><circle cx="15" cy="14" r="1"/><circle cx="18" cy="16" r="0.8"/>',
+  noc:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  looper:'<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
+  sy:'<path d="M4 20 16 8M14 4l6 6M6 14c-2 2-3 4-2 6 2 1 4 0 6-2"/><path d="M18 14v6M15 17h6"/>',
+  multi:'<path d="M4 4v16M10 4v16M16 4v16"/><rect x="2" y="7" width="4" height="3" rx="1"/><rect x="8" y="13" width="4" height="3" rx="1"/><rect x="14" y="9" width="4" height="3" rx="1"/><path d="M22 4v16"/><rect x="20" y="15" width="4" height="3" rx="1"/>',
 };
 const pedalEls={};
 function setFill(inp){
@@ -669,6 +845,7 @@ function buildPedals(){
       r.presets.append(b);
     }
     if(r.presets.childElementCount)r.body.append(r.presets);
+    if(p.patches){r.patchHint=el("p","hint");r.body.append(r.patchHint);}
     if(p.hold){
       r.holdBtn=el("button","hold-btn");
       r.holdBtn.append(el("span","led"),el("span",null,T.hold));
@@ -705,9 +882,12 @@ function renderPedal(id){
   r.body.hidden=!open;
   r.sw.setAttribute("aria-checked",String(on));
   r.sw.disabled=!avail;
-  r.sub.textContent=ps.preset?`${T.pedalNames[id][1]} · ${T.presets[id][ps.preset]}`:T.pedalNames[id][1];
+  const tk=PEDALS[id].typeKey||"type";
+  const presetKey=ps.preset||(PEDALS[id].patches?Object.keys(PEDALS[id].presets).find(k=>PEDALS[id].presets[k][tk]===ps.v[tk]):null);
+  r.sub.textContent=presetKey?`${T.pedalNames[id][1]} · ${T.presets[id][presetKey]}`:T.pedalNames[id][1];
   r.note.hidden=avail;
   r.presets.querySelectorAll(".preset").forEach(b=>b.classList.toggle("active",b.dataset.key===ps.preset));
+  if(r.patchHint)r.patchHint.textContent=T.patchDesc[id]?.[ps.v[tk]]||"";
   if(r.holdBtn){r.holdBtn.classList.toggle("on",holdOn);r.holdBtn.setAttribute("aria-pressed",String(holdOn));r.holdBtn.disabled=!on;}
   for(const k of PEDALS[id].knobs){
     r.vals[k.k].textContent=k.fmt(ps.v[k.k]);
@@ -717,7 +897,9 @@ function renderPedal(id){
 }
 function renderPedals(){
   for(const id of PEDAL_IDS)renderPedal(id);
-  freezeBar.hidden=!pedalActive("freeze");
+  freezeBar.hidden=!pedalActive("freeze")&&!pedalActive("looper");
+  $("frzRow").hidden=!pedalActive("freeze");
+  renderLoops();
   frzBtn.disabled=frzClearBtn.disabled=!workletNode;
 }
 function renderGlobals(){
@@ -1058,6 +1240,7 @@ function teardownGraph(){
   notchSlots=[];
   visHist.fill(0);renderVisMode();
   frzActive=false;holdOn=false;protNotes=[];protGen=[];fbCands=[];setNote(0);updateFreezeUI();
+  loopState=LOOP_SLOTS.map(()=>({st:"empty",p:0,sec:0}));renderLoops();
 }
 function buildGraph(){
   inputGain=audioCtx.createGain();inputGain.gain.value=1;
@@ -1073,6 +1256,7 @@ function buildGraph(){
   if(useWorklet){
     workletNode=new AudioWorkletNode(audioCtx,"mic-delay-processor",{outputChannelCount:[2]});
     workletNode.port.onmessage=onWorkletMessage;
+    restoreLoops();
     analyserNode.connect(workletNode);workletNode.connect(audioCtx.destination);
     outAnalyser=audioCtx.createAnalyser();workletNode.connect(outAnalyser);
   }else{
@@ -1094,9 +1278,11 @@ function buildGraph(){
 }
 function onWorkletMessage(e){
   const m=e.data;
+  if(m?.type==="loopData"){saveLoop(m.slot,m.sr,m.data);return;}
   if(!m||m.type!=="status")return;
   protNotes=Array.isArray(m.notes)?m.notes:[];
   protGen=Array.isArray(m.gen)?m.gen:[];
+  if(Array.isArray(m.loops)){loopState=m.loops;renderLoops();}
   setNote(m.hz>0?m.hz:0);
   if(performance.now()>=freezeUiLockUntil&&typeof m.frz==="boolean"&&m.frz!==frzActive){frzActive=m.frz;updateFreezeUI();}
 }
@@ -1392,6 +1578,76 @@ function clearGrainFreeze(){
   frzActive=false;freezeUiLockUntil=performance.now()+200;updateFreezeUI();
 }
 frzClearBtn.addEventListener("click",()=>{clearGrainFreeze();logEvent("GFREEZE clear");});
+
+// ── LOOPER: two memories, persisted in IndexedDB so they survive closing the app.
+const LOOP_SLOTS=["A","B"];
+let loopState=LOOP_SLOTS.map(()=>({st:"empty",p:0,sec:0}));
+const loopEls=LOOP_SLOTS.map((name,k)=>{
+  const row=el("div","loop-row");
+  const rec=el("button","loop-rec"),play=el("button","loop-play"),clear=el("button","loop-clear","✕");
+  clear.setAttribute("aria-label",`${T.loopClear} ${name}`);
+  rec.addEventListener("click",()=>loopCmd("loopRec",k));
+  play.addEventListener("click",()=>loopCmd("loopPlay",k));
+  clear.addEventListener("click",()=>{
+    if(!confirm(T.loopClearConfirm(name)))return;
+    loopCmd("loopClear",k);deleteLoop(k);
+  });
+  row.append(rec,play,clear);$("loopRows").append(row);
+  return{row,rec,play,clear};
+});
+function loopCmd(cmd,k){
+  if(!workletNode)return;
+  workletNode.port.postMessage({cmd,slot:k});
+  logEvent(`LOOP ${cmd} ${LOOP_SLOTS[k]}`);
+}
+function renderLoops(){
+  const on=pedalActive("looper"),live=!!workletNode;
+  loopEls.forEach((r,k)=>{
+    const s=loopState[k],name=LOOP_SLOTS[k];
+    r.row.hidden=!on;
+    const label=s.st==="empty"?T.loopRec:s.st==="rec"?`${T.loopClose} · ${s.sec.toFixed(1)} s`:s.st==="od"?T.loopOdOn:T.loopOd;
+    r.rec.innerHTML=`<span class="slot">${name}</span><span>${label}</span>`;
+    r.rec.classList.toggle("rec",s.st==="rec");r.rec.classList.toggle("od",s.st==="od");
+    r.rec.style.setProperty("--p",`${Math.round(s.p*100)}%`);
+    r.play.textContent=s.st==="play"||s.st==="od"?T.loopStop:T.loopPlay;
+    r.play.classList.toggle("on",s.st==="play"||s.st==="od");
+    r.rec.disabled=!live;
+    r.play.disabled=!live||s.st==="empty";
+    r.clear.disabled=!live||s.st==="empty";
+  });
+}
+function loopDb(){
+  return new Promise((res,rej)=>{
+    const req=indexedDB.open("fluteecho",1);
+    req.onupgradeneeded=()=>req.result.createObjectStore("loops");
+    req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);
+  });
+}
+async function loopStore(mode,fn){
+  const db=await loopDb();
+  return new Promise((res,rej)=>{
+    const tx=db.transaction("loops",mode),r=fn(tx.objectStore("loops"));
+    tx.oncomplete=()=>{db.close();res(r?.result);};tx.onerror=()=>{db.close();rej(tx.error);};
+  });
+}
+function saveLoop(k,sr,data){loopStore("readwrite",s=>s.put({sr,data},k)).catch(e=>console.warn("loop save",e));}
+function deleteLoop(k){loopStore("readwrite",s=>s.delete(k)).catch(e=>console.warn("loop delete",e));}
+async function restoreLoops(){
+  for(let k=0;k<LOOP_SLOTS.length;k++){
+    try{
+      const rec=await loopStore("readonly",s=>s.get(k));
+      if(!rec?.data||!workletNode)continue;
+      let data=rec.data;
+      if(rec.sr!==audioCtx.sampleRate){
+        // Linear resample when the device opens at a different rate than when it was recorded.
+        const ratio=rec.sr/audioCtx.sampleRate,n=Math.floor(data.length/ratio),out=new Float32Array(n);
+        for(let i=0;i<n;i++){const p=i*ratio,j=Math.floor(p),f=p-j;out[i]=data[j]+((data[j+1]??data[j])-data[j])*f;}
+        data=out;
+      }
+      workletNode.port.postMessage({cmd:"loopLoad",slot:k,data});
+    }catch(e){console.warn("loop restore",e);}
+  }
+}
 function setHold(on){
   holdOn=on&&pedalActive("echo");
   renderPedal("echo");sendParams();
