@@ -1,0 +1,4 @@
+New pedals: Crescendo (per-note auto swell), Freeze (sustain a clean note, stack chords), Harmonizer (octaves, fifths, chords) and Synth pitch follower (strings, choir, organ, bass).
+Echo now includes a hall reverb with Space, Shimmer and a Hold button that freezes the reverb tail.
+Previous pedals are kept in a separate section for comparison.
+Clearer microphone error messages.
