@@ -1,0 +1,2 @@
+Looper upgraded to a Loop Station (BOSS RC-5 style): rhythm guide with 7 drum patterns and tap tempo, bar-quantized recording with count-in, undo/redo, Auto Rec and 10 memories.
+New DD-8 style delay pedal with 10 modes (Standard, Analog, Tape, Warm, Mod, Reverse, Shimmer, +RV, Warp, GLT), tap tempo and a momentary hold switch.

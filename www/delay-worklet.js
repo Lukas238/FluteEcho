@@ -354,67 +354,187 @@ class NocturneVerb {
   }
 }
 
-// Two-memory looper. Decay fades every pass (Frippertronics sound-on-sound); Movement slowly drifts each
-// loop's filter, pan and tape wobble so it keeps evolving. Loops of different lengths drift against each
-// other like Eno's tape loops.
+// BOSS RC-5 style rhythm guide: synthesized kit, 16-step (or 12-step triplet) patterns over a 4/4 bar.
+// Letters: k kick, s snare, r rim, h closed hat, o open hat, c metronome click (accented on beat 1).
+const DRUM_PATTERNS = [
+  null,
+  { steps: 16, c: "x...x...x...x..." },                                                        // Metronome
+  { steps: 16, k: "x.......x.x.....", s: "....x.......x...", h: "x.x.x.x.x.x.x.x." },          // Rock
+  { steps: 16, k: "x.....x...x.....", s: "....x.......x...", h: "xxxxxxxxxxxxxxxx" },          // Pop
+  { steps: 16, k: "x.....x.x.......", r: "....x.......x...", h: "x...x...x...x..." },          // Ballad
+  { steps: 16, k: "x..xx..xx..xx..x", r: "x..x..x...x..x..", h: "x.x.x.x.x.x.x.x." },          // Bossa nova
+  { steps: 12, k: "x.....x.....", s: "...x.....x..", h: "x.xx.xx.xx.x" },                      // Shuffle
+  { steps: 16, k: "x...x...x...x...", s: "....x.......x...", h: "x.o.x.o.x.o.x.o." },          // Electronic
+];
+class Drums {
+  constructor() {
+    this.pattern = 0; this.bpm = 100; this.level = 0.5;
+    this.running = false; this.pos = 0; this.step = -1; this.barStart = false;
+    this.kT = 1e9; this.sT = 1e9; this.rT = 1e9; this.hT = 1e9; this.hDec = 0.03; this.cT = 1e9; this.cHz = 1500;
+    this.kPh = 0; this.sPh = 0; this.hp1 = 0; this.hp2 = 0; this.snHp = 0; this.rBp = new Biquad().bandpass(1700, 4);
+  }
+  get on() { return this.pattern > 0; }
+  get barLen() { return Math.round(4 * 60 / this.bpm * sampleRate); }
+  start() { this.running = true; this.pos = 0; this.step = -1; }
+  stop() { this.running = false; }
+  process() {
+    this.barStart = false;
+    const p = DRUM_PATTERNS[this.pattern];
+    if (!this.running || !p) return 0;
+    const bar = this.barLen;
+    if (this.pos >= bar) this.pos = 0;
+    if (this.pos === 0) this.barStart = true;
+    const st = Math.floor(this.pos * p.steps / bar);
+    if (st !== this.step) {
+      this.step = st;
+      if (p.k?.[st] === "x") this.kT = 0;
+      if (p.s?.[st] === "x") this.sT = 0;
+      if (p.r?.[st] === "x") this.rT = 0;
+      if (p.h?.[st] === "x") { this.hT = 0; this.hDec = 0.03; }
+      if (p.h?.[st] === "o") { this.hT = 0; this.hDec = 0.18; }
+      if (p.c?.[st] === "x") { this.cT = 0; this.cHz = st === 0 ? 2000 : 1500; }
+    }
+    this.pos++;
+    const sr = sampleRate, dt = 1 / sr;
+    let y = 0;
+    if (this.kT < 0.5) {
+      const t = this.kT;
+      this.kPh += (45 + 75 * Math.exp(-t / 0.03)) * dt;
+      y += Math.sin(TAU * this.kPh) * Math.exp(-t / 0.25) * 0.9;
+      this.kT += dt;
+    }
+    const noise = Math.random() * 2 - 1;
+    if (this.sT < 0.4) {
+      const t = this.sT;
+      this.snHp += 0.15 * (noise - this.snHp);
+      this.sPh += 185 * dt;
+      y += ((noise - this.snHp) * Math.exp(-t / 0.12) * 0.5 + Math.sin(TAU * this.sPh) * Math.exp(-t / 0.06) * 0.35);
+      this.sT += dt;
+    }
+    if (this.rT < 0.1) { y += this.rBp.process(noise + (this.rT < 0.001 ? 8 : 0)) * Math.exp(-this.rT / 0.02) * 0.6; this.rT += dt; }
+    if (this.hT < 0.6) {
+      this.hp1 += 0.6 * (noise - this.hp1);
+      const hn = noise - this.hp1;
+      this.hp2 += 0.6 * (hn - this.hp2);
+      y += (hn - this.hp2) * Math.exp(-this.hT / this.hDec) * 0.35;
+      this.hT += dt;
+    }
+    if (this.cT < 0.08) { y += Math.sin(TAU * this.cHz * this.cT) * Math.exp(-this.cT / 0.015) * 0.5; this.cT += dt; }
+    return y * this.level * 0.4;
+  }
+}
+
+// RC-5 style Loop Station with two tracks (A and B). Decay fades every pass (Frippertronics);
+// Movement slowly drifts each loop's filter, pan and tape wobble. Without rhythm, A and B of different
+// lengths drift against each other like Eno's tape loops; with rhythm, recording is quantized to bars.
 const LOOP_MAX_SEC = 30;
 class LoopSlot {
   constructor() {
-    const sr = sampleRate;
-    this.buf = new Float32Array(Math.round(LOOP_MAX_SEC * sr));
+    const n = Math.round(LOOP_MAX_SEC * sampleRate);
+    this.buf = new Float32Array(n); this.undo = new Float32Array(n);
     this.len = 0; this.pos = 0; this.rec = false; this.play = false; this.od = false; this.touched = false;
+    this.arm = null; this.countIn = false; this.closeAt = 0; this.canUndo = false; this.canRedo = false;
     this.gain = 0; this.gA = timeCoef(0.02);
     this.wow = new Float32Array(1024); this.wowW = 0; this.wowPh = Math.random();
     this.lp = 0; this.lpA = 1; this.tick = 0;
     this.w1 = Math.random(); this.w2 = Math.random(); this.t1 = this.w1; this.t2 = this.w2;
     this.wanderA = timeCoef(2.5); this.nextWander = 0;
   }
+  startRec() { this.rec = true; this.pos = 0; this.play = false; this.od = false; this.arm = null; this.closeAt = 0; }
   finishRec() {
     this.rec = false;
     this.len = Math.max(1, this.pos);
-    const xf = Math.min(Math.round(0.01 * sampleRate), this.len >> 2);
+    const xf = Math.min(Math.round(0.005 * sampleRate), this.len >> 2);
     for (let i = 0; i < xf; i++) { const g = i / xf; this.buf[i] *= g; this.buf[this.len - 1 - i] *= g; }
-    this.pos = 0; this.play = true; this.od = false; this.touched = true;
+    this.pos = 0; this.play = true; this.od = false; this.touched = true; this.closeAt = 0;
+    this.canUndo = false; this.canRedo = false;
+  }
+  startOverdub() {
+    this.undo.set(this.buf.subarray(0, this.len));
+    this.od = true; this.touched = true; this.canUndo = true; this.canRedo = false;
+  }
+  swapUndo() {
+    const b = this.buf; this.buf = this.undo; this.undo = b;
+    this.od = false; this.touched = true;
+    const u = this.canUndo; this.canUndo = this.canRedo; this.canRedo = u;
   }
 }
 class Looper {
   constructor() {
     this.slots = [new LoopSlot(), new LoopSlot()];
-    this.level = 0.8; this.decay = 0; this.move = 0;
+    this.drums = new Drums();
+    this.level = 0.8; this.decay = 0; this.move = 0; this.autoRec = false;
     this.outL = 0; this.outR = 0;
     this.saveQueue = [];
+    this.wasSounding = true;
+  }
+  get busy() { return this.slots.some(s => s.rec || s.play || s.arm); }
+  // With rhythm on, actions wait for the next bar; the first one starts the drums with a one-bar count-in.
+  armBar(s, what) {
+    if (!this.drums.running) { this.drums.start(); s.countIn = what === "rec"; }
+    s.arm = what;
   }
   command(cmd, k, data) {
-    const s = this.slots[k];
+    const s = this.slots[k], d = this.drums;
     if (!s) return;
     if (cmd === "loopRec") {
-      if (s.rec) s.finishRec();
-      else if (s.len === 0) { s.rec = true; s.pos = 0; s.play = false; s.od = false; }
-      else if (!s.play) { s.play = true; s.pos = 0; s.od = true; }
-      else { s.od = !s.od; if (s.od) s.touched = true; }
+      if (s.arm) s.arm = null;
+      else if (s.rec) {
+        if (d.on && d.running) {
+          // Quantize: round to the nearest bar (at least one), keep recording until it ends.
+          const bar = d.barLen, bars = Math.max(1, Math.round(s.pos / bar));
+          s.closeAt = Math.min(bars * bar, s.buf.length);
+          if (s.pos >= s.closeAt) { s.pos = s.closeAt; s.finishRec(); }
+        } else s.finishRec();
+      } else if (s.len === 0) {
+        if (d.on) this.armBar(s, "rec");
+        else if (this.autoRec) s.arm = "sound";
+        else s.startRec();
+      } else if (!s.play) { s.play = true; s.pos = 0; s.startOverdub(); }
+      else if (s.od) s.od = false;
+      else s.startOverdub();
     } else if (cmd === "loopPlay") {
-      if (s.rec) s.finishRec();
-      else if (s.len > 0) { s.play = !s.play; s.od = false; if (s.play) s.pos = 0; }
+      if (s.arm) s.arm = null;
+      else if (s.rec) s.finishRec();
+      else if (s.len > 0) {
+        if (s.play) { s.play = false; s.od = false; }
+        else if (d.on && this.busy) this.armBar(s, "play");
+        else { if (d.on) d.start(); s.play = true; s.pos = 0; }
+      }
+    } else if (cmd === "loopUndo") {
+      if (!s.rec && (s.canUndo || s.canRedo)) s.swapUndo();
     } else if (cmd === "loopClear") {
-      s.len = 0; s.pos = 0; s.rec = false; s.play = false; s.od = false; s.touched = false; s.gain = 0;
+      s.len = 0; s.pos = 0; s.rec = false; s.play = false; s.od = false; s.arm = null;
+      s.touched = false; s.gain = 0; s.canUndo = false; s.canRedo = false;
     } else if (cmd === "loopLoad" && data instanceof Float32Array && !s.rec) {
       const n = Math.min(data.length, s.buf.length);
-      s.buf.set(data.subarray(0, n)); s.len = n; s.pos = 0; s.play = false; s.od = false; s.touched = false;
+      s.buf.set(data.subarray(0, n)); s.len = n; s.pos = 0; s.play = false; s.od = false; s.arm = null;
+      s.touched = false; s.canUndo = false; s.canRedo = false;
     }
+    if (!this.busy) d.stop();
     // Persist after a recording/overdub ends or the loop stops (Decay rewrites the buffer while playing).
-    if (s.touched && !s.rec && !s.od && s.len > 0) {
-      s.touched = false;
-      this.saveQueue.push(k);
-    }
+    if (s.touched && !s.rec && !s.od && s.len > 0) { s.touched = false; this.saveQueue.push(k); }
   }
-  process(x) {
-    const sr = sampleRate, mv = this.move;
+  process(x, sounding) {
+    const sr = sampleRate, mv = this.move, d = this.drums;
     const pass = 1 - this.decay * 0.5;
+    const drum = d.process();
+    const bar = d.barStart;
+    const onset = sounding && !this.wasSounding;
+    this.wasSounding = sounding;
     let L = 0, R = 0;
-    for (const s of this.slots) {
+    for (let k = 0; k < 2; k++) {
+      const s = this.slots[k];
+      if (s.arm === "sound" && onset) s.startRec();
+      // Rhythm switched off while waiting for the bar: act right away.
+      const go = bar || !d.on;
+      if (go && s.arm === "rec") { if (s.countIn && d.on) s.countIn = false; else s.startRec(); }
+      if (go && s.arm === "play") { s.arm = null; s.play = true; s.pos = 0; }
       if (s.rec) {
         s.buf[s.pos++] = x;
-        if (s.pos >= s.buf.length) { s.finishRec(); this.saveQueue.push(this.slots.indexOf(s)); s.touched = false; }
+        if ((s.closeAt && s.pos >= s.closeAt) || s.pos >= s.buf.length) {
+          s.finishRec(); s.touched = false; this.saveQueue.push(k);
+        }
         continue;
       }
       if (s.len === 0) continue;
@@ -442,7 +562,84 @@ class Looper {
       const pan = mv * (s.w2 - 0.5) * 1.6;
       L += y * (1 - pan * 0.5); R += y * (1 + pan * 0.5);
     }
-    this.outL = L * this.level; this.outR = R * this.level;
+    this.outL = L * this.level + drum; this.outR = R * this.level + drum;
+  }
+}
+
+// BOSS DD-8 style delay (E.Level / F.Back / D.Time). Modes: 0 Standard, 1 Analog, 2 Tape, 3 Warm, 4 Mod,
+// 5 Reverse, 6 Shimmer, 7 +RV, 8 Warp, 9 GLT. Holding the switch swells Warp and stutters GLT.
+class DD8 {
+  constructor() {
+    const sr = sampleRate;
+    this.buf = new Float32Array(nextPow2(Math.ceil(4.2 * sr))); this.mask = this.buf.length - 1; this.w = 0;
+    this.mode = 0; this.level = 0.45; this.fb = 0.4; this.time = 400; this.hold = false; this.wasGlt = false;
+    this.cur = this.time * sr / 1000; this.curA = timeCoef(0.15);
+    this.lp1 = 0; this.lp2 = 0; this.hp = 0;
+    this.aAnalog = onePoleCoef(2500); this.aTape = onePoleCoef(4500); this.aWarm = onePoleCoef(3000); this.aHp = onePoleCoef(120);
+    this.lfo = 0; this.lfo2 = 0; this.revPh = 0;
+    this.shift = new PitchShifter(2, 60);
+    this.hall = new HallShimmer(); this.hall.setDecay(2.5);
+    this.warp = 0; this.warpA = timeCoef(0.6);
+    this.outL = 0; this.outR = 0;
+  }
+  process(x) {
+    const sr = sampleRate, m = this.mode, ms = sr / 1000, buf = this.buf, mask = this.mask, w = this.w;
+    const glt = m === 9 && this.hold;
+    let target = this.time * ms;
+    if (glt) target = Math.max(20 * ms, target / 4);
+    // GLT jumps between normal and stutter length instead of gliding (no pitch swoop).
+    if (glt !== this.wasGlt) { this.cur = target; this.wasGlt = glt; }
+    else this.cur += this.curA * (target - this.cur);
+    this.warp += this.warpA * ((m === 8 && this.hold ? 1 : 0) - this.warp);
+    let fb = this.fb, lvl = this.level * 1.2;
+    if (m === 8) { fb += (0.97 - fb) * this.warp; lvl *= 1 + 0.8 * this.warp; }
+    if (glt) fb = 1;
+
+    this.lfo += (m === 2 ? 0.6 : m === 4 ? 0.9 : 0.4) / sr; if (this.lfo >= 1) this.lfo -= 1;
+    const s1 = Math.sin(TAU * this.lfo);
+    let d = this.cur, dR = d;
+    if (m === 1) d *= 1 + 0.002 * s1;
+    else if (m === 2) {
+      this.lfo2 += 6 / sr; if (this.lfo2 >= 1) this.lfo2 -= 1;
+      d *= 1 + 0.0025 * s1 + 0.0006 * Math.sin(TAU * this.lfo2);
+    } else if (m === 4) { dR = d - 2.5 * ms * s1; d += 2.5 * ms * s1; }
+    else if (m === 8) d += 1.5 * ms * s1 * (0.3 + this.warp);
+    if (m !== 4) dR = d;
+
+    let y;
+    if (m === 5) {
+      // Reverse: two backward-reading taps over 2x the delay time, sine-windowed half a period apart.
+      this.revPh += 1 / Math.max(1, d); if (this.revPh >= 1) this.revPh -= 1;
+      const p1 = this.revPh, p2 = p1 >= 0.5 ? p1 - 0.5 : p1 + 0.5;
+      y = readFrac(buf, mask, w, 2 * d * p1 + 1) * Math.sin(Math.PI * p1) + readFrac(buf, mask, w, 2 * d * p2 + 1) * Math.sin(Math.PI * p2);
+    } else if (m === 9 && !glt) {
+      y = readFrac(buf, mask, w, d) * 0.8 + readFrac(buf, mask, w, d * 0.75) * 0.45;
+    } else y = readFrac(buf, mask, w, d);
+    const yR = m === 4 ? readFrac(buf, mask, w, dR) : 0;
+
+    let c = y;
+    if (m === 1) {
+      this.lp1 += this.aAnalog * (c - this.lp1); this.lp2 += this.aAnalog * (this.lp1 - this.lp2);
+      c = Math.tanh(1.5 * this.lp2) / 1.5;
+      this.hp += this.aHp * (c - this.hp); c -= this.hp;
+    } else if (m === 2) {
+      this.lp1 += this.aTape * (c - this.lp1); c = Math.tanh(1.2 * this.lp1) / 1.2;
+    } else if (m === 3) {
+      this.lp1 += this.aWarm * (c - this.lp1); this.lp2 += this.aWarm * (this.lp1 - this.lp2); c = this.lp2;
+    }
+    // Shimmer: each repeat is shifted up an octave, so the tail climbs.
+    const fbSig = m === 6 ? this.shift.process(c) : c;
+    buf[w] = softClip((glt ? 0 : x) + fbSig * fb);
+    this.w = (w + 1) & mask;
+
+    const wetL = m === 6 ? c * 0.8 + fbSig * 0.4 : c, wetR = m === 4 ? yR : wetL;
+    let L = wetL * lvl, R = wetR * lvl;
+    if (m === 7) {
+      this.hall.process(x * 0.3 + c * 0.5);
+      L += this.hall.outL * lvl * 1.5; R += this.hall.outR * lvl * 1.5;
+    }
+    // Wet only: the caller keeps the (possibly stereo) dry signal.
+    this.outL = L; this.outR = R;
   }
 }
 
@@ -765,8 +962,8 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.delayA = timeCoef(0.08);
 
     // Mix targets (t) and per-block smoothed values (m) to avoid zipper noise.
-    this.t = { dry: 0, wet: 0, fb: 0.35, cres: 0, space: 0, frz: 0, h1: 0, h2: 0, mfx: 0, pog: 0, sy: 0, fork: 0, bd: 0, cb: 0, noc: 0, loop: 0 };
-    this.m = { dry: 0, wet: 0, fb: 0.35, cres: 0, space: 0, frz: 0, h1: 0, h2: 0, mfx: 0, pog: 0, sy: 0, fork: 0, bd: 0, cb: 0, noc: 0, loop: 0 };
+    this.t = { dry: 0, wet: 0, fb: 0.35, cres: 0, space: 0, frz: 0, h1: 0, h2: 0, mfx: 0, pog: 0, sy: 0, fork: 0, bd: 0, cb: 0, noc: 0, loop: 0, dd: 0 };
+    this.m = { dry: 0, wet: 0, fb: 0.35, cres: 0, space: 0, frz: 0, h1: 0, h2: 0, mfx: 0, pog: 0, sy: 0, fork: 0, bd: 0, cb: 0, noc: 0, loop: 0, dd: 0 };
     this.trackGate = dbToLin(-36);
 
     this.lvl = 0; this.lvlA = timeCoef(0.012);
@@ -784,6 +981,7 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.sy = new SyVoice();
     this.fork = new PitchFork(); this.bd = new BluesDriver(); this.cb = new CheeseBall(); this.noc = new NocturneVerb();
     this.loop = new Looper();
+    this.dd = new DD8();
     // Crescendo: per-note auto swell (TC Crescendo style).
     this.cresMs = 0; this.cresRatio = 2; this.cres = 1; this.cresDuck = false; this.cresRefr = 0; this.cresNoteTrig = false;
     this.cFast = 0; this.cSlow = 0;
@@ -848,6 +1046,12 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       if (typeof p.cbGain === "number") this.cb.gain = clamp(p.cbGain, 0, 1);
       if (typeof p.cbTone === "number") this.cb.setTone(clamp(p.cbTone, 0, 1));
       if (typeof p.cbMode === "number") this.cb.setMode(p.cbMode);
+      if (typeof p.ddOn === "number") this.t.dd = p.ddOn > 0 ? 1 : 0;
+      if (typeof p.ddMode === "number") this.dd.mode = clamp(p.ddMode | 0, 0, 9);
+      if (typeof p.ddLevel === "number") this.dd.level = clamp(p.ddLevel, 0, 1);
+      if (typeof p.ddFeedback === "number") this.dd.fb = clamp(p.ddFeedback, 0, 0.98);
+      if (typeof p.ddTime === "number") this.dd.time = clamp(p.ddTime, 20, 2000);
+      if (p.cmd === "ddHold") this.dd.hold = !!p.on;
       if (typeof p.nocOn === "number") this.t.noc = p.nocOn > 0 ? 1 : 0;
       if (typeof p.nocMode === "number") this.noc.mode = clamp(p.nocMode | 0, 0, 2);
       if (typeof p.nocLevel === "number") this.noc.level = clamp(p.nocLevel, 0, 1);
@@ -859,6 +1063,10 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       if (typeof p.loopLevel === "number") this.loop.level = clamp(p.loopLevel, 0, 1);
       if (typeof p.loopDecay === "number") this.loop.decay = clamp(p.loopDecay, 0, 1);
       if (typeof p.loopMove === "number") this.loop.move = clamp(p.loopMove, 0, 1);
+      if (typeof p.loopAutoRec === "number") this.loop.autoRec = p.loopAutoRec > 0;
+      if (typeof p.loopRhythm === "number") this.loop.drums.pattern = clamp(p.loopRhythm | 0, 0, DRUM_PATTERNS.length - 1);
+      if (typeof p.loopTempo === "number") this.loop.drums.bpm = clamp(p.loopTempo, 40, 240);
+      if (typeof p.loopRhythmLevel === "number") this.loop.drums.level = clamp(p.loopRhythmLevel, 0, 1);
       if (typeof p.cmd === "string" && p.cmd.startsWith("loop")) this.loop.command(p.cmd, p.slot | 0, p.data);
     };
   }
@@ -901,7 +1109,7 @@ class MicDelayProcessor extends AudioWorkletProcessor {
   postStatus() {
     const now = currentFrame;
     const win = sampleRate * (1 + Math.max(this.m.space > 0.01 ? this.hall.t60 : 0, this.m.mfx > 0.01 ? 4 : 0,
-      this.m.noc > 0.01 ? this.noc.hall.t60 : 0) + (this.m.wet > 0.01 ? 2 : 0));
+      this.m.noc > 0.01 ? this.noc.hall.t60 : 0) + (this.m.wet > 0.01 || this.m.dd > 0.01 ? 2 : 0));
     const notes = [], gen = [];
     for (let k = 0; k < 16; k++) if (this.noteHist[k] > 0 && now - this.noteTime[k] < win) notes.push(this.noteHist[k]);
     const frzActive = this.frz.active;
@@ -910,7 +1118,8 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     if (this.m.mfx > 0.01 && this.mfx.p.pitch === "fifth" && this.noteHz > 0) gen.push(this.noteHz * 1.5);
     if (this.noteHz > 0) {
       if ((this.m.pog > 0.01 && this.pog.subLevel > 0.01) || (this.m.sy > 0.01 && this.sy.cfg.down > 0)) gen.push(this.noteHz * 0.5);
-      if ((this.m.pog > 0.01 && this.pog.upLevel > 0.01) || (this.m.sy > 0.01 && this.sy.cfg.up > 0)) gen.push(this.noteHz * 2);
+      if ((this.m.pog > 0.01 && this.pog.upLevel > 0.01) || (this.m.sy > 0.01 && this.sy.cfg.up > 0)
+        || (this.m.dd > 0.01 && this.dd.mode === 6)) gen.push(this.noteHz * 2);
       if (this.m.fork > 0.01) {
         if (this.fork.l1 > 0.01) gen.push(this.noteHz * Math.pow(2, this.fork.i1 / 12));
         if (this.fork.l2 > 0.01) gen.push(this.noteHz * Math.pow(2, this.fork.i2 / 12));
@@ -918,10 +1127,13 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     }
     const sr = sampleRate;
     const loops = this.loop.slots.map(s => ({
-      st: s.rec ? "rec" : s.play ? (s.od ? "od" : "play") : s.len ? "stop" : "empty",
+      st: s.rec ? "rec" : s.arm ? "arm" : s.play ? (s.od ? "od" : "play") : s.len ? "stop" : "empty",
       p: s.len && !s.rec ? s.pos / s.len : 0, sec: (s.rec ? s.pos : s.len) / sr,
+      undo: s.canUndo ? 1 : s.canRedo ? 2 : 0,
     }));
-    this.port.postMessage({ type: "status", hz: this.noteHz, frz: frzActive, notes, gen, loops });
+    const d = this.loop.drums;
+    const beat = d.running && d.on ? Math.floor(d.pos * 4 / d.barLen) % 4 : -1;
+    this.port.postMessage({ type: "status", hz: this.noteHz, frz: frzActive, notes, gen, loops, beat });
   }
 
   process(inputs, outputs) {
@@ -945,9 +1157,9 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     const dryLevel = Math.max(m.dry, m.cres);
     const harmOn = m.h1 > 1e-4 || m.h2 > 1e-4;
     const mfxOn = m.mfx > 1e-4, pogOn = m.pog > 1e-4, syOn = m.sy > 1e-4;
-    const forkOn = m.fork > 1e-4, bdOn = m.bd > 1e-4, cbOn = m.cb > 1e-4, nocOn = m.noc > 1e-4, loopOn = m.loop > 1e-4;
+    const forkOn = m.fork > 1e-4, bdOn = m.bd > 1e-4, cbOn = m.cb > 1e-4, nocOn = m.noc > 1e-4, loopOn = m.loop > 1e-4, ddOn = m.dd > 1e-4;
     // Looper passes the flute through like a real looper pedal, so it counts as an insert for the dry path.
-    const ins = Math.max(m.mfx, m.pog, m.sy, m.fork, m.bd, m.cb, m.noc, m.loop);
+    const ins = Math.max(m.mfx, m.pog, m.sy, m.fork, m.bd, m.cb, m.noc, m.loop, m.dd);
     this.mfx.floor = this.sy.floor = this.bd.gate.floor = this.cb.gate.floor = this.trackGate;
     const cresOn = this.cresMs > 0;
     const cresInc = cresOn ? 1 / (this.cresMs * 0.001 * sampleRate) : 0;
@@ -1020,6 +1232,10 @@ class MicDelayProcessor extends AudioWorkletProcessor {
         this.mfx.process((cL + cR) * 0.5);
         cL += (this.mfx.outL - cL) * m.mfx; cR += (this.mfx.outR - cR) * m.mfx;
       }
+      if (ddOn) {
+        this.dd.process((cL + cR) * 0.5);
+        cL += this.dd.outL * m.dd; cR += this.dd.outR * m.dd;
+      }
       const src = (cL + cR) * 0.5;
 
       // Gliding delay time (tape-like) instead of jumping, so moving the Time knob doesn't click.
@@ -1050,7 +1266,7 @@ class MicDelayProcessor extends AudioWorkletProcessor {
         L += this.noc.outL * m.noc; R += this.noc.outR * m.noc;
       }
       if (loopOn) {
-        this.loop.process((L + R) * 0.5);
+        this.loop.process((L + R) * 0.5, this.inOn);
         L += this.loop.outL * m.loop; R += this.loop.outR * m.loop;
       }
 

@@ -185,7 +185,16 @@
     }
     .freeze-bar[hidden],.fb-row[hidden],.loop-row[hidden]{display:none;}
     .fb-row{display:grid;grid-template-columns:2fr 1fr;gap:8px;}
-    .loop-row{display:grid;grid-template-columns:2fr 1fr 48px;gap:8px;}
+    .loop-row{display:grid;grid-template-columns:2fr 1fr 48px 48px;gap:8px;}
+    .loop-beat{display:flex;align-items:center;gap:10px;padding:0 6px;font-size:13px;color:var(--on-surface-var);}
+    .loop-beat[hidden]{display:none;}
+    .loop-beat .dots{display:flex;gap:6px;}
+    .loop-beat .dot{width:10px;height:10px;border-radius:50%;background:var(--surface-highest);}
+    .loop-beat .dot.on{background:var(--primary);}
+    .loop-beat .dot.on.first{background:var(--error);}
+    .loop-beat .info{flex:1;}
+    .loop-beat button{height:36px;padding:0 18px;border-radius:12px;background:var(--surface-highest);font-weight:600;}
+    .loop-undo.redo{transform:scaleX(-1);}
     .loop-row button{height:48px;border-radius:14px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;}
     .loop-rec{
       position:relative;overflow:hidden;color:var(--on-surface);
@@ -204,6 +213,8 @@
     .hold-btn .led{width:10px;height:10px;border-radius:50%;background:currentColor;opacity:.35;}
     .hold-btn.on{background:var(--ice);color:#002433;border-color:transparent;}
     .hold-btn.on .led{opacity:1;box-shadow:0 0 8px #fff;}
+    .fs-row{display:grid;grid-template-columns:1fr 2fr;gap:8px;}
+    .fs-row .hold-btn{touch-action:none;user-select:none;}
     .freeze-btn,.clear-btn{
       height:56px;border-radius:16px;font-size:16px;font-weight:600;
       display:flex;align-items:center;justify-content:center;gap:10px;
@@ -354,6 +365,8 @@ const T=({
     mediaPrev:"Anterior",mediaPlay:"Play / pausa",mediaNext:"Siguiente",
     on:"Encendido",off:"Apagado",freeze:"Congelar",freezeMore:"Congelar +",clear:"Soltar",
     loopRec:"Grabar",loopClose:"Cerrar loop",loopOd:"Sobregrabar",loopOdOn:"Sobregrabando",loopPlay:"Play",loopStop:"Stop",loopClear:"Borrar loop",
+    loopArm:"Esperando…",loopUndo:"Deshacer",loopRedo:"Rehacer",tap:"Tap",ddHold:"Mantener (Warp / GLT)",
+    rhythms:["Apagado","Metrónomo","Rock","Pop","Balada","Bossa nova","Shuffle","Electrónico"],
     loopClearConfirm:s=>`¿Borrar el loop ${s}?`,
     fbSummary:(auto,n)=>`Anti-acople · ${auto?"automático":"apagado"}${n?` · ${n} ${n===1?"filtro":"filtros"}`:""}`,
     autoFb:"Detección automática",sensitivity:"Sensibilidad",noFilters:"Sin filtros activos",tapFilter:"tocá o arrastrá para filtrar",
@@ -368,7 +381,7 @@ const T=({
       echo:["Eco","repeticiones y espacio"],crescendo:["Crescendo","auto swell por nota"],freeze:["Freeze","sostener la nota"],
       harmony:["Armonizador","voces paralelas"],pog:["POG","octavas estilo EHX Nano POG"],sy:["Strings & Organ","estilo BOSS SY-200"],
       multi:["Multi","estilo Digitech RP55"],fork:["Pitch Fork","dos voces estilo EHX Pitch Fork+"],
-      bd:["Blues Driver","overdrive estilo BOSS BD-2"],cheese:["Cheese Ball","fuzz estilo JHS"],noc:["Nocturne","reverb estilo Keeley"],looper:["Looper","2 memorias que evolucionan"],
+      bd:["Blues Driver","overdrive estilo BOSS BD-2"],cheese:["Cheese Ball","fuzz estilo JHS"],noc:["Nocturne","reverb estilo Keeley"],dd8:["DD-8","delay estilo BOSS"],looper:["Loop Station","estilo BOSS RC-5"],
     },
     pedalDesc:{
       echo:"Repite lo que tocás. Espacio suma una reverb amplia y Shimmer le agrega brillo una octava arriba. Hold congela la cola de la reverb para que siga sonando mientras tocás encima.",
@@ -380,13 +393,25 @@ const T=({
       fork:"Dos voces que transponen todo lo que tocás hasta 3 octavas arriba o abajo, cada una con su intervalo y volumen. Detune las desafína en direcciones opuestas para engordar el sonido.",
       bd:"Overdrive cálido y dinámico: con Gain bajo, soplar suave suena limpio y soplar fuerte rompe. Tiene compuerta de ruido para no acoplar entre notas.",
       cheese:"Fuzz de los años 90 con cuatro sabores (el selector de modo). Tiene compuerta de ruido; igual bajá el volumen si el parlante está cerca.",
-      looper:"Dos memorias de loop (A y B) con botones abajo: Grabar, tocar de nuevo para cerrar el loop, y Sobregrabar para sumar capas. Desgaste hace que cada vuelta se apague un poco (Frippertronics) y Movimiento lo hace cambiar solo con el tiempo. Con A y B de distinto largo se desfasan y nunca suenan igual, como los loops de cinta de Brian Eno. Se guardan aunque cierres la app.",
+      looper:"Dos pistas de loop (A y B) con botones abajo: Grabar, tocar de nuevo para cerrar el loop, Sobregrabar para sumar capas y ↶ para deshacer o rehacer la última capa. Con un Ritmo elegido suena una batería de guía: la grabación arranca tras un compás de cuenta y el loop se ajusta a compases enteros. Auto Rec empieza a grabar apenas tocás. Desgaste hace que cada vuelta se apague un poco (Frippertronics) y Movimiento lo hace cambiar solo. Hay 10 memorias que se guardan aunque cierres la app.",
+      dd8:"Delay con 10 modos, de digital limpio a cinta, reverso o shimmer. Tap marca el tiempo con el dedo. Mantener funciona como el pedal del DD-8: en Warp crece y se vuelve ambiente mientras lo apretás, en GLT repite un fragmento como metralleta.",
       noc:"Reverb con tres modos: Nocturne (ecos modulados que florecen en una cola larga y etérea), Spring (resorte) y Plate (placa). Va al final de la cadena, después del eco.",
       multi:"Sonidos combinados como los de una pedalera multiefecto: cada uno mezcla distorsión, filtros, cambio de altura, modulación, eco y reverb. Elegí uno y ajustalo con las perillas.",
     },
     patchDesc:{
+    dd8:[
+      "Delay digital limpio: cada repetición igual a la original.",
+      "Delay analógico (BBD): repeticiones oscuras que se ensucian al apagarse.",
+      "Eco de cinta: repeticiones cálidas con un leve vaivén de velocidad.",
+      "Digital suave: como Standard pero con los agudos redondeados.",
+      "Repeticiones moduladas en estéreo, con efecto chorus.",
+      "Las repeticiones suenan al revés: psicodélico.",
+      "Cada repetición sube una octava: cola brillante y celestial.",
+      "Delay más reverb juntos.",
+      "Mantené el botón: las repeticiones crecen y se vuelven un colchón ambiente.",
+      "Ritmo de dos repeticiones; mantené el botón para un efecto glitch de metralleta.",
+    ],
     cheese:[
-      "Modo off: brillante y sucio, sin control de tono.",
       "Modo 1: medios recortados, redondo como un Big Muff.",
       "Modo 2: medios realzados, corta en cualquier mezcla.",
       "Modo 3: fuzz con compuerta, mordiente y que escupe.",
@@ -423,6 +448,7 @@ const T=({
       bd:{edge:"Al límite",blues:"Blues",crunch:"Crunch"},
       cheese:{trashy:"Off",mozzarella:"Mozzarella",velveeta:"Cheddar",gorgonzola:"Gorgonzola"},
       noc:{nocturne:"Nocturne",spring:"Spring",plate:"Plate"},
+      dd8:{standard:"Standard",analog:"Analog",tape:"Tape",warm:"Warm",mod:"Mod",reverse:"Reverse",shimmer:"Shimmer",plusrv:"+RV",warp:"Warp",glt:"GLT"},
       looper:{classic:"Clásico",fripp:"Frippertronics",evolve:"Evolutivo"},
       pog:{organ:"Órgano",twelve:"12 cuerdas",bass:"Bajo",up:"Octava arriba"},
       sy:{strings:"Cuerdas",low:"Cuerdas graves",organ:"Órgano",rotary:"Órgano rotativo"},
@@ -439,8 +465,11 @@ const T=({
         v2:["Shift 2","Volumen de la voz 2"],i2:["Intervalo 2","Semitonos de la voz 2"],detune:["Detune","Desafinación en cents, opuesta en cada voz"]},
       bd:{level:["Level","Volumen de salida"],tone:["Tone","Más oscuro o más brillante"],gain:["Gain","Cuánto satura"]},
       cheese:{volume:["Volume","Volumen de salida"],gain:["Gain","Cuánto fuzz"],tone:["Tone","Más oscuro o más brillante (no actúa en modo Off)"]},
+      dd8:{level:["E.Level","Volumen de las repeticiones"],feedback:["F.Back","Cuántas repeticiones"],time:["D.Time","Tiempo entre repeticiones"]},
       looper:{level:["Volumen","Volumen de los loops"],decay:["Desgaste","Cuánto se apaga en cada vuelta (0 = queda igual para siempre)"],
-        move:["Movimiento","Variación automática de filtro, paneo y cinta"]},
+        move:["Movimiento","Variación automática de filtro, paneo y cinta"],mem:["Memoria","Cada memoria guarda su propio A y B"],
+        rhythm:["Ritmo","Batería de guía (no se graba en el loop)"],tempo:["Tempo","Velocidad del ritmo; también con Tap abajo"],
+        rhythmLevel:["Volumen ritmo","Volumen de la batería"],autoRec:["Auto Rec","Sin ritmo: la grabación arranca cuando empezás a tocar"]},
       noc:{level:["Level","Volumen de la reverb"],decay:["Decay","Largo de la cola"],tone:["Tone","Cola más oscura o más brillante"],mod:["Modulación","Movimiento en la cola"]},
       pog:{dry:["Dry","Volumen de tu flauta"],sub:["Sub octava","Volumen de la octava de abajo"],up:["Octava arriba","Volumen de la octava de arriba"]},
       sy:{level:["Nivel","Volumen de las cuerdas u órgano"],dry:["Dry","Volumen de tu flauta"],
@@ -462,6 +491,8 @@ const T=({
     mediaPrev:"Previous",mediaPlay:"Play / pause",mediaNext:"Next",
     on:"On",off:"Off",freeze:"Freeze",freezeMore:"Freeze +",clear:"Release",
     loopRec:"Record",loopClose:"Close loop",loopOd:"Overdub",loopOdOn:"Overdubbing",loopPlay:"Play",loopStop:"Stop",loopClear:"Clear loop",
+    loopArm:"Waiting…",loopUndo:"Undo",loopRedo:"Redo",tap:"Tap",ddHold:"Hold (Warp / GLT)",
+    rhythms:["Off","Metronome","Rock","Pop","Ballad","Bossa nova","Shuffle","Electronic"],
     loopClearConfirm:s=>`Clear loop ${s}?`,
     fbSummary:(auto,n)=>`Anti-feedback · ${auto?"automatic":"off"}${n?` · ${n} ${n===1?"filter":"filters"}`:""}`,
     autoFb:"Automatic detection",sensitivity:"Sensitivity",noFilters:"No active filters",tapFilter:"tap or drag to filter",
@@ -476,7 +507,7 @@ const T=({
       echo:["Echo","repeats and space"],crescendo:["Crescendo","per-note auto swell"],freeze:["Freeze","sustain the note"],
       harmony:["Harmonizer","parallel voices"],pog:["POG","EHX Nano POG style octaves"],sy:["Strings & Organ","BOSS SY-200 style"],
       multi:["Multi","Digitech RP55 style"],fork:["Pitch Fork","two voices, EHX Pitch Fork+ style"],
-      bd:["Blues Driver","BOSS BD-2 style overdrive"],cheese:["Cheese Ball","JHS style fuzz"],noc:["Nocturne","Keeley style reverb"],looper:["Looper","2 evolving memories"],
+      bd:["Blues Driver","BOSS BD-2 style overdrive"],cheese:["Cheese Ball","JHS style fuzz"],noc:["Nocturne","Keeley style reverb"],dd8:["DD-8","BOSS style delay"],looper:["Loop Station","BOSS RC-5 style"],
     },
     pedalDesc:{
       echo:"Repeats what you play. Space adds a wide reverb and Shimmer adds sparkle an octave up. Hold freezes the reverb tail so it keeps ringing while you play over it.",
@@ -488,13 +519,25 @@ const T=({
       fork:"Two voices that transpose everything you play up to 3 octaves up or down, each with its own interval and level. Detune pulls them apart in opposite directions to fatten the sound.",
       bd:"Warm, dynamic overdrive: at low Gain, blowing softly stays clean and blowing hard breaks up. It has a noise gate so it doesn't feed back between notes.",
       cheese:"90s fuzz with four flavours (the mode selector). It has a noise gate; still, turn the volume down if the speaker is close.",
-      looper:"Two loop memories (A and B) with buttons at the bottom: Record, tap again to close the loop, and Overdub to add layers. Decay fades each pass a little (Frippertronics) and Movement makes it change by itself over time. With A and B of different lengths they drift apart and never sound the same, like Brian Eno's tape loops. They are kept even if you close the app.",
+      looper:"Two loop tracks (A and B) with buttons at the bottom: Record, tap again to close the loop, Overdub to add layers and ↶ to undo or redo the last layer. With a Rhythm selected a guide drum kit plays: recording starts after a one-bar count-in and the loop snaps to whole bars. Auto Rec starts recording as soon as you play. Decay fades each pass (Frippertronics) and Movement makes it change by itself. There are 10 memories, kept even if you close the app.",
+      dd8:"Delay with 10 modes, from clean digital to tape, reverse or shimmer. Tap sets the time with your finger. Hold works like the DD-8 switch: in Warp it swells into ambience while held, in GLT it stutters a fragment like a machine gun.",
       noc:"Reverb with three modes: Nocturne (modulated echoes blooming into a long, ethereal tail), Spring and Plate. It sits at the end of the chain, after the echo.",
       multi:"Combined sounds like a multi-effects unit: each one mixes distortion, filters, pitch shifting, modulation, echo and reverb. Pick one and tweak it with the knobs.",
     },
     patchDesc:{
+    dd8:[
+      "Clean digital delay: every repeat like the original.",
+      "Analog (BBD) delay: dark repeats that get grittier as they fade.",
+      "Tape echo: warm repeats with a slight speed wobble.",
+      "Soft digital: like Standard with rounded highs.",
+      "Modulated stereo repeats, chorus-like.",
+      "The repeats play backwards: psychedelic.",
+      "Every repeat climbs an octave: bright, heavenly tail.",
+      "Delay plus reverb together.",
+      "Hold the button: the repeats swell into an ambient pad.",
+      "Two-tap rhythm; hold the button for a machine-gun glitch.",
+    ],
     cheese:[
-      "Off mode: bright and trashy, no tone control.",
       "Mode 1: scooped mids, round like a Big Muff.",
       "Mode 2: boosted mids, cuts through any mix.",
       "Mode 3: gated fuzz that bites and spits.",
@@ -531,6 +574,7 @@ const T=({
       bd:{edge:"Edge",blues:"Blues",crunch:"Crunch"},
       cheese:{trashy:"Off",mozzarella:"Mozzarella",velveeta:"Cheddar",gorgonzola:"Gorgonzola"},
       noc:{nocturne:"Nocturne",spring:"Spring",plate:"Plate"},
+      dd8:{standard:"Standard",analog:"Analog",tape:"Tape",warm:"Warm",mod:"Mod",reverse:"Reverse",shimmer:"Shimmer",plusrv:"+RV",warp:"Warp",glt:"GLT"},
       looper:{classic:"Classic",fripp:"Frippertronics",evolve:"Evolving"},
       pog:{organ:"Organ",twelve:"12-string",bass:"Bass",up:"Octave up"},
       sy:{strings:"Strings",low:"Low strings",organ:"Organ",rotary:"Rotary organ"},
@@ -547,8 +591,11 @@ const T=({
         v2:["Shift 2","Level of voice 2"],i2:["Interval 2","Semitones for voice 2"],detune:["Detune","Detune in cents, opposite on each voice"]},
       bd:{level:["Level","Output level"],tone:["Tone","Darker or brighter"],gain:["Gain","How much it breaks up"]},
       cheese:{volume:["Volume","Output level"],gain:["Gain","How much fuzz"],tone:["Tone","Darker or brighter (inactive in Off mode)"]},
+      dd8:{level:["E.Level","Level of the repeats"],feedback:["F.Back","How many repeats"],time:["D.Time","Time between repeats"]},
       looper:{level:["Level","Level of the loops"],decay:["Decay","How much it fades each pass (0 = stays forever)"],
-        move:["Movement","Automatic filter, pan and tape variation"]},
+        move:["Movement","Automatic filter, pan and tape variation"],mem:["Memory","Each memory keeps its own A and B"],
+        rhythm:["Rhythm","Guide drum kit (not recorded into the loop)"],tempo:["Tempo","Rhythm speed; also with Tap below"],
+        rhythmLevel:["Rhythm level","Drum kit level"],autoRec:["Auto Rec","Without rhythm: recording starts when you start playing"]},
       noc:{level:["Level","Reverb level"],decay:["Decay","Length of the tail"],tone:["Tone","Darker or brighter tail"],mod:["Modulation","Movement in the tail"]},
       pog:{dry:["Dry","Level of your flute"],sub:["Sub octave","Level of the octave below"],up:["Octave up","Level of the octave above"]},
       sy:{level:["Level","Level of the strings or organ"],dry:["Dry","Level of your flute"],
@@ -573,6 +620,13 @@ const PEDALS={
     def:"room",hold:true,
     engine:v=>({wet:v.mix,delayMs:v.time,feedback:v.repeats,spaceMix:v.space,spaceDecay:2+v.space*8,shimmer2:v.shimmer}),
   },
+  dd8:{
+    knobs:[K("level",0,1,.01,.45),K("feedback",0,.98,.01,.4),K("time",20,2000,5,400,ms)],extra:[K("mode",0,9,1,0)],
+    presets:{standard:{mode:0},analog:{mode:1},tape:{mode:2},warm:{mode:3},mod:{mode:4},reverse:{mode:5,time:600},
+      shimmer:{mode:6,feedback:.5},plusrv:{mode:7},warp:{mode:8},glt:{mode:9,time:300}},
+    def:"standard",patches:true,typeKey:"mode",footswitch:true,
+    engine:v=>({ddOn:1,ddMode:v.mode,ddLevel:v.level,ddFeedback:v.feedback,ddTime:v.time}),
+  },
   noc:{
     knobs:[K("level",0,1,.01,.5),K("decay",0,1,.01,.5),K("tone",0,1,.01,.5),K("mod",0,1,.01,.3)],extra:[K("mode",0,2,1,0)],
     presets:{nocturne:{mode:0,decay:.5,tone:.5,mod:.3},spring:{mode:1,decay:.4,tone:.45,mod:.1},plate:{mode:2,decay:.5,tone:.6,mod:.2}},
@@ -580,9 +634,12 @@ const PEDALS={
     engine:v=>({nocOn:1,nocMode:v.mode,nocLevel:v.level,nocDecay:v.decay,nocTone:v.tone,nocMod:v.mod}),
   },
   looper:{
-    knobs:[K("level",0,1,.01,.8),K("decay",0,1,.01,0),K("move",0,1,.01,0)],
+    knobs:[K("level",0,1,.01,.8),K("decay",0,1,.01,0),K("move",0,1,.01,0),K("mem",1,10,1,1,v=>String(v)),
+      K("rhythm",0,7,1,0,v=>T.rhythms[v]),K("tempo",40,240,1,100,v=>`${Math.round(v)} BPM`),K("rhythmLevel",0,1,.01,.5),
+      K("autoRec",0,1,1,0,v=>v?T.on:T.off)],
     presets:{classic:{decay:0,move:0},fripp:{decay:.25,move:.2},evolve:{decay:.1,move:.7}},
-    def:"classic",engine:v=>({loopOn:1,loopLevel:v.level,loopDecay:v.decay,loopMove:v.move}),
+    def:"classic",engine:v=>({loopOn:1,loopLevel:v.level,loopDecay:v.decay,loopMove:v.move,
+      loopRhythm:v.rhythm,loopTempo:v.tempo,loopRhythmLevel:v.rhythmLevel,loopAutoRec:v.autoRec}),
   },
   crescendo:{
     knobs:[K("attack",150,2500,25,700,ms),K("sens",0,1,.01,.5)],
@@ -644,7 +701,7 @@ const PEDAL_IDS=Object.keys(PEDALS);
 const paramsOf=id=>[...PEDALS[id].knobs,...(PEDALS[id].extra||[])];
 const ENGINE_BASE={wet:0,delayMs:300,feedback:.35,
   spaceMix:0,spaceDecay:5,shimmer2:0,cresMs:0,cresSens:.5,frzLevel:0,frzMove:.35,frzFade:.8,
-  h1Mix:0,h2Mix:0,h1Int:-12,h2Int:7,mfxOn:0,pogOn:0,syOn:0,forkOn:0,bdOn:0,cbOn:0,nocOn:0,loopOn:0};
+  h1Mix:0,h2Mix:0,h1Int:-12,h2Int:7,mfxOn:0,pogOn:0,syOn:0,forkOn:0,bdOn:0,cbOn:0,nocOn:0,loopOn:0,ddOn:0};
 
 // ── STATE (persisted)
 const STORE_KEY="fe-state-v3";
@@ -805,6 +862,7 @@ const PEDAL_ICONS={
   cheese:'<path d="M3 18 21 9v9H3z"/><circle cx="9" cy="15" r="1.3"/><circle cx="15" cy="14" r="1"/><circle cx="18" cy="16" r="0.8"/>',
   noc:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   looper:'<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
+  dd8:'<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><rect x="8" y="14" width="8" height="5" rx="1"/>',
   sy:'<path d="M4 20 16 8M14 4l6 6M6 14c-2 2-3 4-2 6 2 1 4 0 6-2"/><path d="M18 14v6M15 17h6"/>',
   multi:'<path d="M4 4v16M10 4v16M16 4v16"/><rect x="2" y="7" width="4" height="3" rx="1"/><rect x="8" y="13" width="4" height="3" rx="1"/><rect x="14" y="9" width="4" height="3" rx="1"/><path d="M22 4v16"/><rect x="20" y="15" width="4" height="3" rx="1"/>',
 };
@@ -852,6 +910,22 @@ function buildPedals(){
       r.holdBtn.addEventListener("click",()=>setHold(!holdOn));
       r.body.append(r.holdBtn);
     }
+    if(p.footswitch){
+      const row=el("div","fs-row"),tap=el("button","hold-btn",T.tap),sw=el("button","hold-btn",T.ddHold);
+      let taps=[];
+      tap.addEventListener("click",()=>{
+        const now=performance.now();taps=taps.filter(t=>now-t<4000);taps.push(now);
+        if(taps.length<2)return;
+        const avg=(taps[taps.length-1]-taps[0])/(taps.length-1),cur=state.pedals[id];
+        cur.v.time=Math.max(20,Math.min(2000,Math.round(avg/5)*5));
+        renderPedal(id);sendParams();saveState();
+      });
+      // Momentary like the DD-8 switch: Warp swells and GLT stutters only while held.
+      const hold=on=>{workletNode?.port.postMessage({cmd:"ddHold",on});sw.classList.toggle("on",on);};
+      sw.addEventListener("pointerdown",e=>{sw.setPointerCapture(e.pointerId);hold(true);});
+      ["pointerup","pointercancel"].forEach(ev=>sw.addEventListener(ev,()=>hold(false)));
+      row.append(tap,sw);r.body.append(row);
+    }
     for(const k of p.knobs){
       const [label,hint]=T.knobs[id][k.k];
       const wrap=el("div","knob"),top=el("div","knob-top");
@@ -861,7 +935,10 @@ function buildPedals(){
       inp.id=`knob-${id}-${k.k}`;lab.htmlFor=inp.id;
       inp.addEventListener("input",()=>{
         const cur=state.pedals[id];
-        cur.v[k.k]=Number(inp.value);cur.preset=null;
+        cur.v[k.k]=Number(inp.value);
+        if(Object.values(p.presets).some(pr=>k.k in pr))cur.preset=null;
+        if(id==="looper"&&k.k==="mem")switchLoopMemory();
+        if(id==="looper")renderLoops();
         renderPedal(id);sendParams();saveState();
       });
       top.append(lab,val);wrap.append(top,inp,el("div","knob-hint",hint));
@@ -1240,7 +1317,7 @@ function teardownGraph(){
   notchSlots=[];
   visHist.fill(0);renderVisMode();
   frzActive=false;holdOn=false;protNotes=[];protGen=[];fbCands=[];setNote(0);updateFreezeUI();
-  loopState=LOOP_SLOTS.map(()=>({st:"empty",p:0,sec:0}));renderLoops();
+  loopState=LOOP_SLOTS.map(()=>({st:"empty",p:0,sec:0,undo:0}));loopBeat=-1;renderLoops();
 }
 function buildGraph(){
   inputGain=audioCtx.createGain();inputGain.gain.value=1;
@@ -1282,7 +1359,7 @@ function onWorkletMessage(e){
   if(!m||m.type!=="status")return;
   protNotes=Array.isArray(m.notes)?m.notes:[];
   protGen=Array.isArray(m.gen)?m.gen:[];
-  if(Array.isArray(m.loops)){loopState=m.loops;renderLoops();}
+  if(Array.isArray(m.loops)){loopState=m.loops;loopBeat=typeof m.beat==="number"?m.beat:-1;renderLoops();}
   setNote(m.hz>0?m.hz:0);
   if(performance.now()>=freezeUiLockUntil&&typeof m.frz==="boolean"&&m.frz!==frzActive){frzActive=m.frz;updateFreezeUI();}
 }
@@ -1579,21 +1656,33 @@ function clearGrainFreeze(){
 }
 frzClearBtn.addEventListener("click",()=>{clearGrainFreeze();logEvent("GFREEZE clear");});
 
-// ── LOOPER: two memories, persisted in IndexedDB so they survive closing the app.
+// ── LOOP STATION: two tracks per memory, persisted in IndexedDB so they survive closing the app.
 const LOOP_SLOTS=["A","B"];
-let loopState=LOOP_SLOTS.map(()=>({st:"empty",p:0,sec:0}));
+let loopState=LOOP_SLOTS.map(()=>({st:"empty",p:0,sec:0,undo:0})),loopBeat=-1,tapTimes=[];
+const beatRow=el("div","loop-beat"),beatDots=el("span","dots"),beatInfo=el("span","info"),tapBtn=el("button",null,T.tap);
+for(let i=0;i<4;i++)beatDots.append(el("span","dot"));
+beatRow.append(beatDots,beatInfo,tapBtn);$("loopRows").append(beatRow);
+tapBtn.addEventListener("click",()=>{
+  const now=performance.now();
+  tapTimes=tapTimes.filter(t=>now-t<2500);tapTimes.push(now);
+  if(tapTimes.length<2)return;
+  const avg=(tapTimes[tapTimes.length-1]-tapTimes[0])/(tapTimes.length-1);
+  const v=state.pedals.looper.v;v.tempo=Math.max(40,Math.min(240,Math.round(60000/avg)));
+  renderPedal("looper");renderLoops();sendParams();saveState();
+});
 const loopEls=LOOP_SLOTS.map((name,k)=>{
   const row=el("div","loop-row");
-  const rec=el("button","loop-rec"),play=el("button","loop-play"),clear=el("button","loop-clear","✕");
+  const rec=el("button","loop-rec"),play=el("button","loop-play"),undo=el("button","loop-undo","↶"),clear=el("button","loop-clear","✕");
   clear.setAttribute("aria-label",`${T.loopClear} ${name}`);
   rec.addEventListener("click",()=>loopCmd("loopRec",k));
   play.addEventListener("click",()=>loopCmd("loopPlay",k));
+  undo.addEventListener("click",()=>loopCmd("loopUndo",k));
   clear.addEventListener("click",()=>{
     if(!confirm(T.loopClearConfirm(name)))return;
     loopCmd("loopClear",k);deleteLoop(k);
   });
-  row.append(rec,play,clear);$("loopRows").append(row);
-  return{row,rec,play,clear};
+  row.append(rec,play,undo,clear);$("loopRows").append(row);
+  return{row,rec,play,undo,clear};
 });
 function loopCmd(cmd,k){
   if(!workletNode)return;
@@ -1601,21 +1690,34 @@ function loopCmd(cmd,k){
   logEvent(`LOOP ${cmd} ${LOOP_SLOTS[k]}`);
 }
 function renderLoops(){
-  const on=pedalActive("looper"),live=!!workletNode;
+  const on=pedalActive("looper"),live=!!workletNode,v=state.pedals.looper.v;
+  beatRow.hidden=!on||!v.rhythm;
+  beatInfo.textContent=`${T.rhythms[v.rhythm]} · ${Math.round(v.tempo)} BPM · ${T.knobs.looper.mem[0]} ${v.mem}`;
+  [...beatDots.children].forEach((d,i)=>{d.classList.toggle("on",i===loopBeat);d.classList.toggle("first",i===0);});
   loopEls.forEach((r,k)=>{
     const s=loopState[k],name=LOOP_SLOTS[k];
     r.row.hidden=!on;
-    const label=s.st==="empty"?T.loopRec:s.st==="rec"?`${T.loopClose} · ${s.sec.toFixed(1)} s`:s.st==="od"?T.loopOdOn:T.loopOd;
+    const label=s.st==="empty"?T.loopRec:s.st==="arm"?T.loopArm:s.st==="rec"?`${T.loopClose} · ${s.sec.toFixed(1)} s`:s.st==="od"?T.loopOdOn:T.loopOd;
     r.rec.innerHTML=`<span class="slot">${name}</span><span>${label}</span>`;
-    r.rec.classList.toggle("rec",s.st==="rec");r.rec.classList.toggle("od",s.st==="od");
+    r.rec.classList.toggle("rec",s.st==="rec"||s.st==="arm");r.rec.classList.toggle("od",s.st==="od");
     r.rec.style.setProperty("--p",`${Math.round(s.p*100)}%`);
     r.play.textContent=s.st==="play"||s.st==="od"?T.loopStop:T.loopPlay;
     r.play.classList.toggle("on",s.st==="play"||s.st==="od");
+    r.undo.classList.toggle("redo",s.undo===2);
+    r.undo.setAttribute("aria-label",s.undo===2?T.loopRedo:T.loopUndo);
     r.rec.disabled=!live;
     r.play.disabled=!live||s.st==="empty";
+    r.undo.disabled=!live||!s.undo;
     r.clear.disabled=!live||s.st==="empty";
   });
 }
+function switchLoopMemory(){
+  if(!workletNode)return;
+  for(let k=0;k<LOOP_SLOTS.length;k++)workletNode.port.postMessage({cmd:"loopClear",slot:k});
+  restoreLoops();
+  logEvent(`LOOP memory ${state.pedals.looper.v.mem}`);
+}
+const loopKey=k=>`${state.pedals.looper.v.mem}:${k}`;
 function loopDb(){
   return new Promise((res,rej)=>{
     const req=indexedDB.open("fluteecho",1);
@@ -1630,13 +1732,16 @@ async function loopStore(mode,fn){
     tx.oncomplete=()=>{db.close();res(r?.result);};tx.onerror=()=>{db.close();rej(tx.error);};
   });
 }
-function saveLoop(k,sr,data){loopStore("readwrite",s=>s.put({sr,data},k)).catch(e=>console.warn("loop save",e));}
-function deleteLoop(k){loopStore("readwrite",s=>s.delete(k)).catch(e=>console.warn("loop delete",e));}
+function saveLoop(k,sr,data){const key=loopKey(k);loopStore("readwrite",s=>s.put({sr,data},key)).catch(e=>console.warn("loop save",e));}
+function deleteLoop(k){const key=loopKey(k);loopStore("readwrite",s=>s.delete(key)).catch(e=>console.warn("loop delete",e));}
 async function restoreLoops(){
+  const mem=state.pedals.looper.v.mem;
   for(let k=0;k<LOOP_SLOTS.length;k++){
     try{
-      const rec=await loopStore("readonly",s=>s.get(k));
-      if(!rec?.data||!workletNode)continue;
+      let rec=await loopStore("readonly",s=>s.get(`${mem}:${k}`));
+      // v1.6 stored a single bank under plain numeric keys; it becomes memory 1.
+      if(!rec&&mem===1)rec=await loopStore("readonly",s=>s.get(k));
+      if(!rec?.data||!workletNode||state.pedals.looper.v.mem!==mem)continue;
       let data=rec.data;
       if(rec.sr!==audioCtx.sampleRate){
         // Linear resample when the device opens at a different rate than when it was recorded.
