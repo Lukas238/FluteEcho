@@ -1,3 +1,5 @@
-Pedalboard: Echo (Room/Cathedral/Canyon), Shimmer, Swell, Sub octave, Strings and Pad (freeze). Combine several pedals.
-Improved anti-feedback detection (precise notch placement, no clicks, works with screen off).
-Settings are remembered. Optional debug log to the Downloads folder.
+Pedals: Echo (Room/Cathedral/Canyon), Shimmer, Swell, Sub octave, Strings (pitch-following cello/violins) and Pad (freeze). Combine several.
+New Material-style layout: fixed Start/Volume bar, collapsible pedal accordion, Retro and Milkdrop visualizers.
+Dynamic anti-feedback: detects ringing tones, deepens filters while they persist and releases them later. Tap or drag on the spectrum for manual filters.
+Background music controls (play/pause, next, previous) for other apps.
+Direct flute monitoring is now optional (off by default). Settings are remembered. Optional debug log to the Downloads folder.

@@ -2,11 +2,11 @@ const TAU = Math.PI * 2;
 const FLUTE_LO = 262, FLUTE_HI = 2093;
 // Strings sit one octave below the flute so the synth never reproduces the detected pitch (no speaker->mic self-sustain).
 const STRINGS_DIV = 2;
-const SYNTH_LEVEL = 0.25;
+const SYNTH_LEVEL = 0.5;
 const SUB_LEVEL = 1.4;
 const YIN_THRESHOLD = 0.15;
 const NOTE_TOL = 0.03;
-const ONSET_WINDOW_SEC = 0.3;
+const ONSET_WINDOW_SEC = 0.8;
 const FREEZE_SEC = 1.5, FREEZE_XFADE_SEC = 0.15;
 const FREEZE_IN_SEC = 0.4, FREEZE_OUT_SEC = 1.5;
 const STATUS_EVERY_BLOCKS = 12;
@@ -277,6 +277,13 @@ class YinTracker {
     const shift = den !== 0 ? clamp(0.5 * (a - c) / den, -1, 1) : 0;
     this.hz = this.sr / (found + shift);
     this.conf = 1 - b;
+    // Reject subharmonic locks (e.g. a pure 2.75 kHz feedback tone read as 1.38 kHz):
+    // a real flute note carries a strong fundamental, a phantom one carries none.
+    const coeff = 2 * Math.cos(TAU * this.hz / this.sr);
+    let s1 = 0, s2 = 0;
+    for (let j = 0; j < W; j++) { const s0 = f[j] + coeff * s1 - s2; s2 = s1; s1 = s0; }
+    const fundPow = (s1 * s1 + s2 * s2 - coeff * s1 * s2) * 2 / (W * W);
+    if (e > 0 && fundPow / (e / W) < 0.1) { this.hz = 0; this.conf = 0; }
   }
 }
 
@@ -297,8 +304,8 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.delayA = timeCoef(0.08);
 
     // Mix targets (t) and per-block smoothed values (m) to avoid zipper noise.
-    this.t = { wet: this.wet, fb: this.feedback, sub: 0, shimmer: 0, cello: 0, strings: 0, pad: 0.8 };
-    this.m = { wet: this.wet, fb: this.feedback, sub: 0, shimmer: 0, cello: 0, strings: 0, pad: 0.8 };
+    this.t = { dry: 0, swell: 0, wet: this.wet, fb: this.feedback, sub: 0, shimmer: 0, cello: 0, strings: 0, pad: 0.8 };
+    this.m = { dry: 0, swell: 0, wet: this.wet, fb: this.feedback, sub: 0, shimmer: 0, cello: 0, strings: 0, pad: 0.8 };
     this.swellMs = 0;
     this.celloDiv = 4;
     this.trackGate = dbToLin(-36);
@@ -335,10 +342,11 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       if (typeof p.delayMs === "number") this.delayMs = clamp(p.delayMs, 1, this.maxDelaySec * 1000);
       if (typeof p.feedback === "number") this.t.fb = clamp(p.feedback, 0, 0.95);
       if (typeof p.wet === "number") this.t.wet = clamp(p.wet, 0, 1);
+      if (typeof p.dry === "number") this.t.dry = clamp(p.dry, 0, 1);
       if (typeof p.gate === "number") this.gate = clamp(p.gate, 0, 0.2);
       if (typeof p.decay === "number") this.rev.setDecay(clamp(p.decay, 0.5, 20));
       if (typeof p.shimmerFb === "number") this.rev.fb = clamp(p.shimmerFb, 0, 0.8);
-      if (typeof p.swellMs === "number") this.swellMs = clamp(p.swellMs, 0, 2000);
+      if (typeof p.swellMs === "number") { this.swellMs = clamp(p.swellMs, 0, 2000); this.t.swell = this.swellMs > 0 ? 1 : 0; }
       if (typeof p.subMix === "number") this.t.sub = clamp(p.subMix, 0, 1);
       if (typeof p.shimmerMix === "number") this.t.shimmer = clamp(p.shimmerMix, 0, 1);
       if (typeof p.celloMix === "number") this.t.cello = clamp(p.celloMix, 0, 1);
@@ -422,13 +430,13 @@ class MicDelayProcessor extends AudioWorkletProcessor {
   postStatus() {
     const now = currentFrame;
     const win = sampleRate * (1 + (this.m.shimmer > 0.01 ? this.rev.t60 : 0) + (this.m.wet > 0.01 ? 2 : 0));
-    const protect = [];
-    for (let k = 0; k < 16; k++) if (this.noteHist[k] > 0 && now - this.noteTime[k] < win) protect.push(this.noteHist[k]);
-    if (this.frozen) for (const hz of this.frozenNotes) protect.push(hz);
-    if (this.cello.amp > 0.01) protect.push(this.cello.freq);
-    if (this.strings.amp > 0.01) protect.push(this.strings.freq);
-    if (this.m.sub > 0.01 && this.noteHz > 0) protect.push(this.noteHz / 2);
-    this.port.postMessage({ type: "status", hz: this.noteHz, frozen: this.frozen && this.fgTarget > 0, protect });
+    const notes = [], gen = [];
+    for (let k = 0; k < 16; k++) if (this.noteHist[k] > 0 && now - this.noteTime[k] < win) notes.push(this.noteHist[k]);
+    if (this.frozen) for (const hz of this.frozenNotes) gen.push(hz);
+    if (this.cello.amp > 0.01) gen.push(this.cello.freq);
+    if (this.strings.amp > 0.01) gen.push(this.strings.freq);
+    if (this.m.sub > 0.01 && this.noteHz > 0) gen.push(this.noteHz / 2);
+    this.port.postMessage({ type: "status", hz: this.noteHz, frozen: this.frozen && this.fgTarget > 0, notes, gen });
   }
 
   process(inputs, outputs) {
@@ -443,6 +451,10 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     if (this.pendingFreeze) { this.pendingFreeze = false; this.captureFreeze(); }
 
     const t = this.t, m = this.m;
+    m.dry += 0.25 * (t.dry - m.dry);
+    m.swell += 0.25 * (t.swell - m.swell);
+    // The Swell pedal's own output is the swelled flute, so it sounds even with monitoring off.
+    const dryLevel = Math.max(m.dry, m.swell);
     m.wet += 0.25 * (t.wet - m.wet);
     m.fb += 0.25 * (t.fb - m.fb);
     m.sub += 0.25 * (t.sub - m.sub);
@@ -490,8 +502,9 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       } else this.swell = 1;
 
       this.subGate += this.subGateA * ((this.inOn ? 1 : 0) - this.subGate);
-      const sub = this.sub.process(x) * SUB_LEVEL * this.subGate * m.sub;
-      const flute = (x + sub) * sg;
+      const subSig = this.sub.process(x) * SUB_LEVEL * this.subGate * m.sub * sg;
+      const fluteDry = x * sg;
+      const flute = fluteDry + subSig;
 
       // Gliding delay time (tape-like) instead of jumping, so moving the Time knob doesn't click.
       this.curDelay += this.delayA * (delayTarget - this.curDelay);
@@ -501,18 +514,21 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       i0 = ((i0 % bufLen) + bufLen) % bufLen;
       const i1 = i0 + 1 === bufLen ? 0 : i0 + 1;
       const d = this.buf[i0] + (this.buf[i1] - this.buf[i0]) * fr;
-      const y = flute * (1 - wet) + d * wet;
+      const echo = d * wet;
       this.buf[this.w] = softClip(flute + d * fb);
       this.w = this.w + 1 === bufLen ? 0 : this.w + 1;
 
       const syn = (this.cello.process() * m.cello + this.strings.process() * m.strings) * SYNTH_LEVEL;
 
       // Send-style: lowering the Shimmer slider lets the tail ring out instead of cutting it.
-      this.rev.process((y + syn * 0.7) * m.shimmer);
-      let L = y + syn + this.rev.outL;
-      let R = y + syn + this.rev.outR;
+      this.rev.process((flute + echo + syn * 0.7) * m.shimmer);
+      const fx = echo + syn + subSig;
+      // Direct flute only when monitoring is on; with every pedal off and no monitor the output is silent.
+      let L = fluteDry * dryLevel + fx + this.rev.outL;
+      let R = fluteDry * dryLevel + fx + this.rev.outR;
 
-      this.frL[this.fw] = L; this.frR[this.fw] = R;
+      this.frL[this.fw] = fluteDry + fx + this.rev.outL;
+      this.frR[this.fw] = fluteDry + fx + this.rev.outR;
       this.fw = this.fw + 1 === this.frLen ? 0 : this.fw + 1;
 
       if (this.frozen) {
