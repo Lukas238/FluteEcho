@@ -1,0 +1,2 @@
+Synth pedal fixed: it now follows the flute reliably, even when playing legato or with the speaker on, and is clearly audible.
+Removed the legacy pedals (old Shimmer, Sub-octave, String, Pad and Swell).

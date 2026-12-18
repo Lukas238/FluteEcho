@@ -1,14 +1,9 @@
 const TAU = Math.PI * 2;
 const FLUTE_LO = 262, FLUTE_HI = 2093;
-// Strings sit one octave below the flute so the synth never reproduces the detected pitch (no speaker->mic self-sustain).
-const STRINGS_DIV = 2;
-const SYNTH_LEVEL = 0.5;
-const SUB_LEVEL = 1.4;
 const YIN_THRESHOLD = 0.15;
 const NOTE_TOL = 0.03;
-const ONSET_WINDOW_SEC = 0.8;
-const FREEZE_SEC = 1.5, FREEZE_XFADE_SEC = 0.15;
-const FREEZE_IN_SEC = 0.4, FREEZE_OUT_SEC = 1.5;
+// Synth level relative to the flute's own envelope (roughly the same loudness at amount = 100%).
+const SYNTH_GAIN = 4;
 const STATUS_EVERY_BLOCKS = 12;
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -88,145 +83,6 @@ class PitchShifter {
   }
 }
 
-// 4-line modulated FDN with a +12 st pitch shifter in the feedback path.
-class ShimmerReverb {
-  constructor() {
-    const sr = sampleRate;
-    this.diff = [4.77, 3.59, 12.73, 9.31].map(ms => new Allpass(Math.round(ms * sr / 1000), 0.7));
-    this.len = [89.6, 112.3, 133.7, 157.9].map(ms => ms * sr / 1000);
-    this.md = sr * 0.0004;
-    this.bufs = this.len.map(l => new Float32Array(nextPow2(Math.ceil(l + 2 * this.md) + 4)));
-    this.mask = this.bufs.map(b => b.length - 1);
-    this.wi = new Int32Array(4);
-    this.g = new Float32Array(4);
-    this.setDecay(5);
-    this.fb = 0;
-    this.damp = new Float32Array(4); this.dampA = onePoleCoef(5500);
-    this.lc = 1; this.ls = 0;
-    const w = TAU * 0.45 / sr; this.rc = Math.cos(w); this.rs = Math.sin(w);
-    this.shifter = new PitchShifter(2, 70);
-    this.shLp1 = 0; this.shLp2 = 0; this.shHp = 0;
-    this.shLpA = onePoleCoef(4500); this.shHpA = onePoleCoef(180);
-    this.shState = 0;
-    this.outL = 0; this.outR = 0;
-  }
-  setDecay(t60) {
-    this.t60 = t60;
-    for (let k = 0; k < 4; k++) this.g[k] = Math.pow(10, -3 * (this.len[k] / sampleRate) / t60);
-  }
-  read(k, delay) {
-    const b = this.bufs[k], m = this.mask[k];
-    const rp = this.wi[k] - delay;
-    const i = Math.floor(rp), f = rp - i;
-    const a = b[i & m];
-    return a + (b[(i + 1) & m] - a) * f;
-  }
-  write(k, v) {
-    this.bufs[k][this.wi[k]] = v;
-    this.wi[k] = (this.wi[k] + 1) & this.mask[k];
-  }
-  process(x) {
-    let s = this.fb * this.shState;
-    s = s / (1 + Math.abs(s));
-    let v = x + s;
-    for (let k = 0; k < this.diff.length; k++) v = this.diff[k].process(v);
-
-    const c = this.lc * this.rc - this.ls * this.rs;
-    const sn = this.lc * this.rs + this.ls * this.rc;
-    const norm = 1.5 - 0.5 * (c * c + sn * sn);
-    this.lc = c * norm; this.ls = sn * norm;
-
-    const md = this.md, damp = this.damp, da = this.dampA;
-    let o0 = this.read(0, this.len[0] + md * (1 + c));
-    let o1 = this.read(1, this.len[1] + md * (1 + sn));
-    let o2 = this.read(2, this.len[2] + md * (1 - c));
-    let o3 = this.read(3, this.len[3] + md * (1 - sn));
-    o0 = damp[0] += da * (o0 - damp[0]);
-    o1 = damp[1] += da * (o1 - damp[1]);
-    o2 = damp[2] += da * (o2 - damp[2]);
-    o3 = damp[3] += da * (o3 - damp[3]);
-
-    const a = o0 + o1, b = o0 - o1, cc = o2 + o3, d = o2 - o3;
-    const vin = v * 0.5, g = this.g;
-    this.write(0, vin + (a + cc) * 0.5 * g[0]);
-    this.write(1, -vin + (b + d) * 0.5 * g[1]);
-    this.write(2, vin + (a - cc) * 0.5 * g[2]);
-    this.write(3, -vin + (b - d) * 0.5 * g[3]);
-
-    this.outL = (o0 + 0.6 * o2) * 0.5;
-    this.outR = (o1 + 0.6 * o3) * 0.5;
-
-    const sh = this.shifter.process((o0 + o1 + o2 + o3) * 0.25);
-    this.shLp1 += this.shLpA * (sh - this.shLp1);
-    this.shLp2 += this.shLpA * (this.shLp1 - this.shLp2);
-    this.shHp += this.shHpA * (this.shLp2 - this.shHp);
-    this.shState = this.shLp2 - this.shHp;
-  }
-}
-
-// OC-2 style divider: flip-flop on rising zero crossings (with hysteresis) -> square at f/2 -> warm LPF.
-class SubOctave {
-  constructor() {
-    this.pre = new Biquad().lowpass(1000, 0.7);
-    this.post1 = new Biquad().lowpass(400, 0.7);
-    this.post2 = new Biquad().lowpass(400, 0.7);
-    this.env = 0; this.atk = timeCoef(0.01); this.rel = timeCoef(0.08);
-    this.armed = true; this.flip = 1;
-  }
-  tune(f0) {
-    this.pre.lowpass(clamp(f0 * 1.5, 300, 3000), 0.7);
-    const fc = clamp(f0 * 0.75, 90, 1600);
-    this.post1.lowpass(fc, 0.7); this.post2.lowpass(fc, 0.7);
-  }
-  process(x) {
-    const f = this.pre.process(x);
-    const a = Math.abs(f);
-    this.env += (a > this.env ? this.atk : this.rel) * (a - this.env);
-    const h = this.env * 0.3;
-    if (this.armed) { if (f > h) { this.flip = -this.flip; this.armed = false; } }
-    else if (f < -h) this.armed = true;
-    return this.post2.process(this.post1.process(this.flip * this.env));
-  }
-}
-
-class StringVoice {
-  constructor(o) {
-    this.ratios = o.detune.map(c => Math.pow(2, c / 1200));
-    this.ph = new Float64Array(this.ratios.length).map(() => Math.random());
-    this.norm = 1 / this.ratios.length;
-    this.atk = timeCoef(o.attack / 3); this.rel = timeCoef(o.release / 3);
-    this.glide = timeCoef(0.05);
-    this.vibInc = TAU * o.vibHz / sampleRate; this.vibDepth = o.vibDepth; this.vib = 0;
-    this.bright = o.bright; this.minCut = o.minCut; this.maxCut = o.maxCut;
-    this.f1 = new Biquad().lowpass(o.minCut, 0.7);
-    this.f2 = new Biquad().lowpass(o.minCut, 0.7);
-    this.freq = 0; this.target = 0; this.amp = 0; this.gate = false;
-  }
-  noteOn(hz) {
-    if (this.amp < 0.001) this.freq = hz;
-    this.target = hz; this.gate = true;
-    const fc = clamp(hz * this.bright, this.minCut, this.maxCut);
-    this.f1.lowpass(fc, 0.7); this.f2.lowpass(fc, 0.7);
-  }
-  noteOff() { this.gate = false; }
-  process() {
-    if (!this.gate && this.amp < 1e-5) { this.amp = 0; return 0; }
-    this.amp += this.gate ? this.atk * (1 - this.amp) : -this.rel * this.amp;
-    this.freq += this.glide * (this.target - this.freq);
-    this.vib += this.vibInc; if (this.vib > TAU) this.vib -= TAU;
-    const f = this.freq * (1 + this.vibDepth * this.amp * Math.sin(this.vib));
-    let s = 0;
-    for (let k = 0; k < this.ratios.length; k++) {
-      const dt = f * this.ratios[k] / sampleRate;
-      let p = this.ph[k];
-      s += 2 * p - 1 - polyBlep(p, dt);
-      p += dt; if (p >= 1) p -= 1;
-      this.ph[k] = p;
-    }
-    return this.f2.process(this.f1.process(s * this.norm)) * this.amp;
-  }
-}
-
 // 8-line Householder FDN hall with pre-delay, loop low-cut, +12 st shimmer and a BigSky-style Hold
 // (input muted, loop made lossless and undamped so the tail sustains indefinitely).
 class HallShimmer {
@@ -257,6 +113,7 @@ class HallShimmer {
     this.outL = 0; this.outR = 0;
   }
   setDecay(t60) {
+    this.t60 = t60;
     for (let k = 0; k < 8; k++) this.g[k] = Math.pow(10, -3 * (this.len[k] / sampleRate) / t60);
   }
   read(k, delay) {
@@ -505,8 +362,6 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.outVol = 0.8;
     this.inGain = 1.0;
     this.delayMs = 220;
-    this.feedback = 0.35;
-    this.wet = 0.45;
     this.gate = 0.02;
 
     this.maxDelaySec = 5;
@@ -516,29 +371,19 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.delayA = timeCoef(0.08);
 
     // Mix targets (t) and per-block smoothed values (m) to avoid zipper noise.
-    this.t = { dry: 0, swell: 0, wet: this.wet, fb: this.feedback, sub: 0, shimmer: 0, cello: 0, strings: 0, pad: 0.8,
-      cres: 0, space: 0, frz: 0, h1: 0, h2: 0, syn: 0 };
-    this.m = { dry: 0, swell: 0, wet: this.wet, fb: this.feedback, sub: 0, shimmer: 0, cello: 0, strings: 0, pad: 0.8,
-      cres: 0, space: 0, frz: 0, h1: 0, h2: 0, syn: 0 };
-    this.swellMs = 0;
-    this.celloDiv = 4;
+    this.t = { dry: 0, wet: 0, fb: 0.35, cres: 0, space: 0, frz: 0, h1: 0, h2: 0, syn: 0 };
+    this.m = { dry: 0, wet: 0, fb: 0.35, cres: 0, space: 0, frz: 0, h1: 0, h2: 0, syn: 0 };
     this.trackGate = dbToLin(-36);
 
     this.lvl = 0; this.lvlA = timeCoef(0.012);
-    this.inOn = false; this.offSamples = 0; this.lastOnset = -1e12;
-    this.swell = 1;
-    this.subGate = 0; this.subGateA = timeCoef(0.01);
+    this.inOn = false; this.offSamples = 0;
 
-    this.sub = new SubOctave();
-    this.cello = new StringVoice({ detune: [-4, 4], attack: 0.35, release: 0.9, vibHz: 4.8, vibDepth: 0.0025, bright: 4, minCut: 160, maxCut: 1800 });
-    this.strings = new StringVoice({ detune: [-9, 0, 9], attack: 0.55, release: 1.2, vibHz: 5.6, vibDepth: 0.003, bright: 5, minCut: 600, maxCut: 5000 });
     this.yin = new YinTracker();
     this.noteHz = 0; this.cand = 0; this.candCount = 0; this.unvoiced = 0;
     this.noteHist = new Float32Array(16); this.noteTime = new Float64Array(16);
 
-    this.rev = new ShimmerReverb();
     this.hall = new HallShimmer();
-    this.frz = new GrainFreeze();
+    this.frz = new GrainFreeze(); this.frzNotes = []; this.pendingGrainFreeze = false;
     this.h1 = new PitchShifter(0.5, 40); this.h2 = new PitchShifter(1.5, 40);
     this.synth = new SynthVoice(); this.synOct = 0; this.synEnv = 0;
     this.synEnvA = timeCoef(0.01); this.synEnvR = timeCoef(0.12);
@@ -546,16 +391,6 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.cresMs = 0; this.cresRatio = 2; this.cres = 1; this.cresDuck = false; this.cresRefr = 0; this.cresNoteTrig = false;
     this.cFast = 0; this.cSlow = 0;
     this.cFastA = timeCoef(0.002); this.cFastR = timeCoef(0.03); this.cSlowA = timeCoef(0.12);
-
-    this.loopLen = Math.round(FREEZE_SEC * sampleRate);
-    this.frLen = this.loopLen + Math.round(FREEZE_XFADE_SEC * sampleRate);
-    this.frL = new Float32Array(this.frLen); this.frR = new Float32Array(this.frLen);
-    this.loopL = new Float32Array(this.loopLen); this.loopR = new Float32Array(this.loopLen);
-    this.fw = 0; this.fp = 0;
-    this.frozen = false; this.fg = 0; this.fgTarget = 0;
-    this.fgIn = 1 / (FREEZE_IN_SEC * sampleRate); this.fgOut = 1 / (FREEZE_OUT_SEC * sampleRate);
-    this.pendingFreeze = false;
-    this.frozenNotes = [];
     this.blocks = 0;
 
     this.port.onmessage = (e) => {
@@ -567,21 +402,7 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       if (typeof p.wet === "number") this.t.wet = clamp(p.wet, 0, 1);
       if (typeof p.dry === "number") this.t.dry = clamp(p.dry, 0, 1);
       if (typeof p.gate === "number") this.gate = clamp(p.gate, 0, 0.2);
-      if (typeof p.decay === "number") this.rev.setDecay(clamp(p.decay, 0.5, 20));
-      if (typeof p.shimmerFb === "number") this.rev.fb = clamp(p.shimmerFb, 0, 0.8);
-      if (typeof p.swellMs === "number") { this.swellMs = clamp(p.swellMs, 0, 2000); this.t.swell = this.swellMs > 0 ? 1 : 0; }
-      if (typeof p.subMix === "number") this.t.sub = clamp(p.subMix, 0, 1);
-      if (typeof p.shimmerMix === "number") this.t.shimmer = clamp(p.shimmerMix, 0, 1);
-      if (typeof p.celloMix === "number") this.t.cello = clamp(p.celloMix, 0, 1);
-      if (typeof p.stringsMix === "number") this.t.strings = clamp(p.stringsMix, 0, 1);
-      if (typeof p.padLevel === "number") this.t.pad = clamp(p.padLevel, 0, 1);
       if (typeof p.trackGate === "number") this.trackGate = dbToLin(clamp(p.trackGate, -80, 0));
-      if (p.celloDiv === 2 || p.celloDiv === 4) {
-        this.celloDiv = p.celloDiv;
-        if (this.noteHz > 0) this.cello.noteOn(this.noteHz / this.celloDiv);
-      }
-      if (p.cmd === "freeze") this.pendingFreeze = true;
-      if (p.cmd === "clear") this.fgTarget = 0;
       if (typeof p.spaceMix === "number") this.t.space = clamp(p.spaceMix, 0, 1);
       if (typeof p.spaceDecay === "number") this.hall.setDecay(clamp(p.spaceDecay, 0.5, 20));
       if (typeof p.shimmer2 === "number") this.hall.shimmer = clamp(p.shimmer2, 0, 0.8);
@@ -617,16 +438,8 @@ class MicDelayProcessor extends AudioWorkletProcessor {
 
   startNote(hz) {
     this.noteHz = hz;
-    this.cello.noteOn(hz / this.celloDiv);
-    this.strings.noteOn(hz / STRINGS_DIV);
-    this.sub.tune(hz);
     this.synth.setFreq(hz * Math.pow(2, this.synOct));
     if (this.cresMs > 0) this.cresNoteTrig = true;
-  }
-
-  releaseNote() {
-    this.noteHz = 0; this.unvoiced = 0;
-    this.cello.noteOff(); this.strings.noteOff();
   }
 
   onPitchFrame() {
@@ -634,56 +447,31 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     const voiced = y.hz > 0 && y.rms >= this.trackGate && y.hz >= FLUTE_LO * 0.97 && y.hz <= FLUTE_HI * 1.03;
     if (!voiced) {
       this.candCount = 0;
-      if (this.noteHz > 0 && ++this.unvoiced >= 4) this.releaseNote();
+      if (this.noteHz > 0 && ++this.unvoiced >= 4) { this.noteHz = 0; this.unvoiced = 0; }
       return;
     }
     this.unvoiced = 0;
     if (this.candCount > 0 && Math.abs(y.hz / this.cand - 1) < NOTE_TOL) this.candCount++;
     else { this.cand = y.hz; this.candCount = 1; }
-    if (this.candCount < 2) return;
+    // Legato changes need 2 stable frames; a note from silence needs 3 (~30 ms) to skip breath noise.
     if (this.noteHz > 0) {
-      if (Math.abs(this.cand / this.noteHz - 1) >= NOTE_TOL) this.startNote(this.cand);
-    } else if (currentFrame - this.lastOnset < ONSET_WINDOW_SEC * sampleRate) {
-      // New notes only after a real input onset: steady speaker bleed can't start the synth.
+      if (this.candCount >= 2 && Math.abs(this.cand / this.noteHz - 1) >= NOTE_TOL) this.startNote(this.cand);
+    } else if (this.candCount >= 3) {
       this.startNote(this.cand);
     }
     if (this.noteHz > 0) this.touchNote(this.noteHz);
   }
 
-  captureFreeze() {
-    const R = this.frLen, Lp = this.loopLen, X = R - Lp, start = this.fw;
-    const layer = this.frozen;
-    for (let i = 0; i < Lp; i++) {
-      let k = start + i; if (k >= R) k -= R;
-      let l = this.frL[k], r = this.frR[k];
-      if (i < X) {
-        let k2 = k + Lp; if (k2 >= R) k2 -= R;
-        const ph = 0.5 * Math.PI * i / X, a = Math.sin(ph), b = Math.cos(ph);
-        l = l * a + this.frL[k2] * b;
-        r = r * a + this.frR[k2] * b;
-      }
-      if (layer) { this.loopL[i] = this.loopL[i] * 0.7 + l * 0.7; this.loopR[i] = this.loopR[i] * 0.7 + r * 0.7; }
-      else { this.loopL[i] = l; this.loopR[i] = r; }
-    }
-    if (!layer) { this.fp = 0; this.fg = 0; this.frozenNotes.length = 0; }
-    this.frozen = true; this.fgTarget = 1;
-    const since = currentFrame - R;
-    for (let k = 0; k < 16; k++) {
-      if (this.noteHist[k] > 0 && this.noteTime[k] >= since && this.frozenNotes.length < 16) this.frozenNotes.push(this.noteHist[k]);
-    }
-  }
-
   postStatus() {
     const now = currentFrame;
-    const win = sampleRate * (1 + (this.m.shimmer > 0.01 ? this.rev.t60 : 0) + (this.m.wet > 0.01 ? 2 : 0));
+    const win = sampleRate * (1 + (this.m.space > 0.01 ? this.hall.t60 : 0) + (this.m.wet > 0.01 ? 2 : 0));
     const notes = [], gen = [];
     for (let k = 0; k < 16; k++) if (this.noteHist[k] > 0 && now - this.noteTime[k] < win) notes.push(this.noteHist[k]);
-    if (this.frozen) for (const hz of this.frozenNotes) gen.push(hz);
-    if (this.cello.amp > 0.01) gen.push(this.cello.freq);
-    if (this.strings.amp > 0.01) gen.push(this.strings.freq);
-    if (this.m.sub > 0.01 && this.noteHz > 0) gen.push(this.noteHz / 2);
+    const frzActive = this.frz.active;
+    if (!frzActive && !this.frz.layers.some(l => l.on)) this.frzNotes.length = 0;
+    for (const hz of this.frzNotes) gen.push(hz);
     if (this.synth.amp > 0.005) gen.push(this.synth.target);
-    this.port.postMessage({ type: "status", hz: this.noteHz, frozen: this.frozen && this.fgTarget > 0, frz: this.frz.active, notes, gen });
+    this.port.postMessage({ type: "status", hz: this.noteHz, frz: frzActive, notes, gen });
   }
 
   process(inputs, outputs) {
@@ -695,32 +483,21 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     const inCh = input && input.length ? input[0] : null;
     const n = outL.length;
 
-    if (this.pendingFreeze) { this.pendingFreeze = false; this.captureFreeze(); }
-    if (this.pendingGrainFreeze) { this.pendingGrainFreeze = false; this.frz.capture(); }
+    if (this.pendingGrainFreeze) {
+      this.pendingGrainFreeze = false;
+      this.frz.capture();
+      if (this.noteHz > 0 && this.frzNotes.length < 8) this.frzNotes.push(this.noteHz);
+    }
 
     const t = this.t, m = this.m;
-    m.dry += 0.25 * (t.dry - m.dry);
-    m.swell += 0.25 * (t.swell - m.swell);
-    m.cres += 0.25 * (t.cres - m.cres);
-    // Swell/Crescendo output the shaped flute themselves, so they sound even with monitoring off.
-    const dryLevel = Math.max(m.dry, m.swell, m.cres);
-    m.space += 0.25 * (t.space - m.space);
-    m.frz += 0.25 * (t.frz - m.frz);
-    m.h1 += 0.25 * (t.h1 - m.h1);
-    m.h2 += 0.25 * (t.h2 - m.h2);
-    m.syn += 0.25 * (t.syn - m.syn);
+    for (const k in t) m[k] += 0.25 * (t[k] - m[k]);
+    // Crescendo outputs the shaped flute itself, so it sounds even with monitoring off.
+    const dryLevel = Math.max(m.dry, m.cres);
     const harmOn = m.h1 > 1e-4 || m.h2 > 1e-4;
     const cresOn = this.cresMs > 0;
     const cresInc = cresOn ? 1 / (this.cresMs * 0.001 * sampleRate) : 0;
     const cresDuckDec = 1 / (0.008 * sampleRate), cresSilDec = 1 / (0.1 * sampleRate);
     const gateLin = this.trackGate * 0.7;
-    m.wet += 0.25 * (t.wet - m.wet);
-    m.fb += 0.25 * (t.fb - m.fb);
-    m.sub += 0.25 * (t.sub - m.sub);
-    m.shimmer += 0.25 * (t.shimmer - m.shimmer);
-    m.cello += 0.25 * (t.cello - m.cello);
-    m.strings += 0.25 * (t.strings - m.strings);
-    m.pad += 0.25 * (t.pad - m.pad);
 
     const delayTarget = Math.max(1, (this.delayMs / 1000) * sampleRate);
     const bufLen = this.buf.length;
@@ -734,9 +511,6 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       gateOpen = avg >= this.gate;
     }
 
-    const swellOn = this.swellMs > 0;
-    const swInc = swellOn ? 1 / (this.swellMs * 0.001 * sampleRate) : 0;
-    const swDec = 1 / (0.12 * sampleRate);
     const th2 = this.trackGate * this.trackGate * 0.5;
     const offHold = 0.06 * sampleRate;
 
@@ -748,17 +522,10 @@ class MicDelayProcessor extends AudioWorkletProcessor {
         if (this.lvl < th2 * 0.25) { if (++this.offSamples > offHold) this.inOn = false; }
         else this.offSamples = 0;
       } else if (this.lvl > th2) {
-        this.inOn = true; this.offSamples = 0; this.lastOnset = currentFrame + i;
+        this.inOn = true; this.offSamples = 0;
       }
 
       if (this.yin.push(x)) this.onPitchFrame();
-
-      let sg = 1;
-      if (swellOn) {
-        this.swell = this.inOn ? Math.min(1, this.swell + swInc) : Math.max(0, this.swell - swDec);
-        const s = this.swell;
-        sg = s * s * (3 - 2 * s);
-      } else this.swell = 1;
 
       // Crescendo: duck quickly on each new note (onset transient or pitch change), then swell up.
       const ax = Math.abs(x);
@@ -775,13 +542,8 @@ class MicDelayProcessor extends AudioWorkletProcessor {
         const c = this.cres;
         cg = c * c * (3 - 2 * c);
       } else this.cres = 1;
-      sg *= cg;
       this.frz.write(x);
-
-      this.subGate += this.subGateA * ((this.inOn ? 1 : 0) - this.subGate);
-      const subSig = this.sub.process(x) * SUB_LEVEL * this.subGate * m.sub * sg;
-      const fluteDry = x * sg;
-      const flute = fluteDry + subSig;
+      const flute = x * cg;
 
       // Gliding delay time (tape-like) instead of jumping, so moving the Time knob doesn't click.
       this.curDelay += this.delayA * (delayTarget - this.curDelay);
@@ -795,36 +557,19 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       this.buf[this.w] = softClip(flute + d * fb);
       this.w = this.w + 1 === bufLen ? 0 : this.w + 1;
 
-      const syn = (this.cello.process() * m.cello + this.strings.process() * m.strings) * SYNTH_LEVEL;
-
       const hv1 = harmOn ? this.h1.process(flute) * m.h1 : 0;
       const hv2 = harmOn ? this.h2.process(flute) * m.h2 : 0;
       this.synEnv += (ax > this.synEnv ? this.synEnvA : this.synEnvR) * (ax - this.synEnv);
-      const syn2 = m.syn > 1e-4 ? this.synth.process(this.noteHz > 0 ? this.synEnv * 1.5 * cg : 0) * m.syn : 0;
+      // Level follows the player's dynamics, so the synth fades with the flute instead of self-sustaining.
+      const syn = m.syn > 1e-4 ? this.synth.process(this.noteHz > 0 ? this.synEnv * SYNTH_GAIN * cg : 0) * m.syn : 0;
       const frzOut = m.frz > 1e-4 ? this.frz.process() * m.frz : 0;
-      const newFx = syn2 + frzOut;
+      const fx = echo + syn + frzOut;
 
-      // Send-style: lowering the Shimmer slider lets the tail ring out instead of cutting it.
-      this.rev.process((flute + echo + syn * 0.7) * m.shimmer);
-      this.hall.process((flute + echo + hv1 + hv2 + newFx) * m.space);
-      const fx = echo + syn + subSig + newFx;
+      // Send-style: lowering Space lets the tail ring out instead of cutting it.
+      this.hall.process((flute + echo + hv1 + hv2 + syn + frzOut) * m.space);
       // Direct flute only when monitoring is on; with every pedal off and no monitor the output is silent.
-      let L = fluteDry * dryLevel + fx + hv1 + hv2 * 0.6 + this.rev.outL + this.hall.outL;
-      let R = fluteDry * dryLevel + fx + hv1 * 0.6 + hv2 + this.rev.outR + this.hall.outR;
-
-      this.frL[this.fw] = fluteDry + fx + this.rev.outL;
-      this.frR[this.fw] = fluteDry + fx + this.rev.outR;
-      this.fw = this.fw + 1 === this.frLen ? 0 : this.fw + 1;
-
-      if (this.frozen) {
-        if (this.fg < this.fgTarget) this.fg = Math.min(this.fgTarget, this.fg + this.fgIn);
-        else if (this.fg > this.fgTarget) this.fg = Math.max(this.fgTarget, this.fg - this.fgOut);
-        const g = this.fg * m.pad;
-        L += this.loopL[this.fp] * g;
-        R += this.loopR[this.fp] * g;
-        this.fp = this.fp + 1 === this.loopLen ? 0 : this.fp + 1;
-        if (this.fg === 0 && this.fgTarget === 0) { this.frozen = false; this.frozenNotes.length = 0; }
-      }
+      const L = flute * dryLevel + fx + hv1 + hv2 * 0.6 + this.hall.outL;
+      const R = flute * dryLevel + fx + hv1 * 0.6 + hv2 + this.hall.outR;
 
       outL[i] = softClip(L * this.outVol);
       if (outR) outR[i] = softClip(R * this.outVol);

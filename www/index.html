@@ -280,8 +280,6 @@
 
   <div class="section-title" id="titlePedals">Pedals</div>
   <div class="pedal-list" id="pedalList"></div>
-  <div class="section-title" id="titleLegacy">Previous pedals</div>
-  <div class="pedal-list" id="legacyList"></div>
 
   <details class="card" id="fbCard">
     <summary id="fbSummary">Anti-Feedback</summary>
@@ -325,10 +323,6 @@
       <button class="freeze-btn" id="frzBtn" aria-pressed="false"><span class="led"></span><span id="frzLabel">Freeze</span></button>
       <button class="clear-btn" id="frzClearBtn">Release</button>
     </div>
-    <div class="fb-row" id="padRow">
-      <button class="freeze-btn" id="freezeBtn" aria-pressed="false"><span class="led"></span><span id="freezeLabel">Pad</span></button>
-      <button class="clear-btn" id="clearBtn">Clear</button>
-    </div>
   </div>
 </div>
 <script>
@@ -348,8 +342,8 @@ const T=({
     on:"Encendido",off:"Apagado",freeze:"Congelar",freezeMore:"Congelar +",clear:"Soltar",
     fbSummary:(auto,n)=>`Anti-acople · ${auto?"automático":"apagado"}${n?` · ${n} ${n===1?"filtro":"filtros"}`:""}`,
     autoFb:"Detección automática",sensitivity:"Sensibilidad",noFilters:"Sin filtros activos",tapFilter:"tocá o arrastrá para filtrar",
-    settings:"Ajustes",logToFile:"Log de depuración a archivo",synthGate:"Umbral del pedal Cuerdas",
-    synthGateHint:"Subilo si Cuerdas se dispara solo con el sonido del parlante.",
+    settings:"Ajustes",logToFile:"Log de depuración a archivo",synthGate:"Umbral de detección de notas",
+    synthGateHint:"Subilo si el Synth se dispara solo con el sonido del parlante; bajalo si no reconoce tus notas.",
     reset:"Restaurar valores de fábrica",resetConfirm:"¿Volver todos los pedales y ajustes a sus valores iniciales?",
     logOff:"Guarda frecuencias, acoples detectados y filtros en la carpeta Descargas.",
     logOn:f=>`Escribiendo en ${f}`,logErr:m=>`No se pudo escribir el log: ${m}`,
@@ -358,8 +352,6 @@ const T=({
     pedalNames:{
       echo:["Eco","repeticiones y espacio"],crescendo:["Crescendo","auto swell por nota"],freeze:["Freeze","sostener la nota"],
       harmony:["Armonizador","voces paralelas"],synth:["Synth","la flauta toca otro instrumento"],
-      shimmer:["Shimmer","reverb celestial"],swell:["Swell","entrada suave"],
-      sub:["Grave","octava abajo"],strings:["Cuerdas","te acompaña"],pad:["Pad","congelar sonido"],
     },
     pedalDesc:{
       echo:"Repite lo que tocás. Espacio suma una reverb amplia y Shimmer le agrega brillo una octava arriba. Hold congela la cola de la reverb para que siga sonando mientras tocás encima.",
@@ -379,10 +371,6 @@ const T=({
       freeze:{still:"Estático",alive:"Vivo",ethereal:"Etéreo"},
       harmony:{octaves:"Octavas",fifths:"Quintas",power:"Power",major:"Mayor",minor:"Menor"},
       synth:{strings:"Cuerdas",choir:"Coro",organ:"Órgano",bass:"Bajo"},
-      shimmer:{soft:"Suave",heavenly:"Celestial",endless:"Infinito"},
-      swell:{quick:"Rápida",bowed:"Violín",slow:"Muy lenta"},
-      sub:{subtle:"Sutil",strong:"Fuerte"},
-      strings:{cello:"Cello",ensemble:"Orquesta",violins:"Violines"},
     },
     knobs:{
       echo:{mix:["Cantidad","Cuánto se escucha el eco"],time:["Distancia","Tiempo entre cada repetición"],repeats:["Repeticiones","Cuántas veces se repite antes de apagarse"],
@@ -391,13 +379,8 @@ const T=({
       freeze:{volume:["Volumen","Volumen de lo congelado"],move:["Movimiento","Leve variación para que suene vivo y no estático"],fade:["Fundido","Cuánto tarda en aparecer y desaparecer"]},
       harmony:{v1:["Voz 1","Volumen de la primera voz"],v2:["Voz 2","Volumen de la segunda voz"]},
       synth:{amount:["Cantidad","Volumen del instrumento"],octave:["Octava","0 = tu misma altura; −1 y −2 más grave"]},
-      shimmer:{amount:["Cantidad","Cuánto se escucha la reverb"],decay:["Duración","Cuánto tarda en apagarse la cola"]},
-      swell:{attack:["Entrada","Cuánto tarda cada nota en llegar a su volumen"]},
-      sub:{amount:["Cantidad","Volumen de la octava grave"]},
-      strings:{cello:["Cello","Volumen del cello (dos octavas abajo)"],violin:["Violines","Volumen de los violines (una octava abajo)"]},
-      pad:{volume:["Volumen","Volumen del sonido congelado"]},
     },
-    legacy:"Pedales anteriores (para comparar)",hold:"Hold",padBtn:"Pad",padMore:"Pad +",
+    hold:"Hold",
     noteNames:["Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"],
   },
   en:{
@@ -412,8 +395,8 @@ const T=({
     on:"On",off:"Off",freeze:"Freeze",freezeMore:"Freeze +",clear:"Release",
     fbSummary:(auto,n)=>`Anti-feedback · ${auto?"automatic":"off"}${n?` · ${n} ${n===1?"filter":"filters"}`:""}`,
     autoFb:"Automatic detection",sensitivity:"Sensitivity",noFilters:"No active filters",tapFilter:"tap or drag to filter",
-    settings:"Settings",logToFile:"Debug log to file",synthGate:"Strings pedal gate",
-    synthGateHint:"Raise it if Strings triggers by itself from the speaker sound.",
+    settings:"Settings",logToFile:"Debug log to file",synthGate:"Note detection gate",
+    synthGateHint:"Raise it if the Synth triggers by itself from the speaker; lower it if it doesn't pick up your notes.",
     reset:"Restore factory settings",resetConfirm:"Reset all pedals and settings to their defaults?",
     logOff:"Saves frequencies, detected feedback and filters to the Downloads folder.",
     logOn:f=>`Writing to ${f}`,logErr:m=>`Could not write log: ${m}`,
@@ -422,8 +405,6 @@ const T=({
     pedalNames:{
       echo:["Echo","repeats and space"],crescendo:["Crescendo","per-note auto swell"],freeze:["Freeze","sustain the note"],
       harmony:["Harmonizer","parallel voices"],synth:["Synth","flute plays another instrument"],
-      shimmer:["Shimmer","heavenly reverb"],swell:["Swell","soft attack"],
-      sub:["Sub","octave down"],strings:["Strings","backing"],pad:["Pad","freeze sound"],
     },
     pedalDesc:{
       echo:"Repeats what you play. Space adds a wide reverb and Shimmer adds sparkle an octave up. Hold freezes the reverb tail so it keeps ringing while you play over it.",
@@ -443,10 +424,6 @@ const T=({
       freeze:{still:"Still",alive:"Alive",ethereal:"Ethereal"},
       harmony:{octaves:"Octaves",fifths:"Fifths",power:"Power",major:"Major",minor:"Minor"},
       synth:{strings:"Strings",choir:"Choir",organ:"Organ",bass:"Bass"},
-      shimmer:{soft:"Soft",heavenly:"Heavenly",endless:"Endless"},
-      swell:{quick:"Quick",bowed:"Bowed",slow:"Very slow"},
-      sub:{subtle:"Subtle",strong:"Strong"},
-      strings:{cello:"Cello",ensemble:"Ensemble",violins:"Violins"},
     },
     knobs:{
       echo:{mix:["Amount","How loud the echo is"],time:["Distance","Time between repeats"],repeats:["Repeats","How many times it repeats before fading"],
@@ -455,13 +432,8 @@ const T=({
       freeze:{volume:["Volume","Level of the frozen sound"],move:["Movement","Slight variation so it sounds alive, not static"],fade:["Fade","How long it takes to appear and disappear"]},
       harmony:{v1:["Voice 1","Level of the first voice"],v2:["Voice 2","Level of the second voice"]},
       synth:{amount:["Amount","Instrument level"],octave:["Octave","0 = your pitch; −1 and −2 lower"]},
-      shimmer:{amount:["Amount","How loud the reverb is"],decay:["Length","How long the tail takes to fade"]},
-      swell:{attack:["Fade-in","How long each note takes to reach full volume"]},
-      sub:{amount:["Amount","Volume of the low octave"]},
-      strings:{cello:["Cello","Cello volume (two octaves down)"],violin:["Violins","Violins volume (one octave down)"]},
-      pad:{volume:["Volume","Volume of the frozen sound"]},
     },
-    legacy:"Previous pedals (to compare)",hold:"Hold",padBtn:"Pad",padMore:"Pad +",
+    hold:"Hold",
     noteNames:["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],
   },
 })[LANG];
@@ -498,35 +470,10 @@ const PEDALS={
     presets:{strings:{type:0},choir:{type:1},organ:{type:2},bass:{type:3,octave:-1}},
     def:"strings",engine:v=>({synMix:v.amount,synType:v.type,synOct:v.octave}),
   },
-  shimmer:{
-    knobs:[K("amount",0,1,.01,.5),K("decay",2,12,.5,7,sec)],extra:[K("bright",0,.8,.01,.55)],
-    presets:{soft:{amount:.35,decay:4,bright:.3},heavenly:{amount:.5,decay:7,bright:.55},endless:{amount:.6,decay:12,bright:.65}},
-    def:"heavenly",engine:v=>({shimmerMix:v.amount,decay:v.decay,shimmerFb:v.bright}),
-  },
-  swell:{
-    knobs:[K("attack",150,1500,25,600,ms)],
-    presets:{quick:{attack:250},bowed:{attack:600},slow:{attack:1200}},
-    def:"bowed",engine:v=>({swellMs:v.attack}),
-  },
-  sub:{
-    knobs:[K("amount",0,1,.01,.35)],
-    presets:{subtle:{amount:.35},strong:{amount:.8}},
-    def:"subtle",engine:v=>({subMix:v.amount}),
-  },
-  strings:{
-    knobs:[K("cello",0,1,.01,.5),K("violin",0,1,.01,.4)],
-    presets:{cello:{cello:.6,violin:0},ensemble:{cello:.5,violin:.4},violins:{cello:0,violin:.5}},
-    def:"ensemble",engine:v=>({celloMix:v.cello,stringsMix:v.violin}),
-  },
-  pad:{
-    knobs:[K("volume",0,1,.01,.8)],presets:{},
-    def:null,engine:v=>({padLevel:v.volume}),
-  },
 };
 const PEDAL_IDS=Object.keys(PEDALS);
-const LEGACY=new Set(["shimmer","swell","sub","strings","pad"]);
 const paramsOf=id=>[...PEDALS[id].knobs,...(PEDALS[id].extra||[])];
-const ENGINE_BASE={wet:0,delayMs:300,feedback:.35,swellMs:0,subMix:0,shimmerMix:0,shimmerFb:0,decay:5,celloMix:0,stringsMix:0,padLevel:.8,
+const ENGINE_BASE={wet:0,delayMs:300,feedback:.35,
   spaceMix:0,spaceDecay:5,shimmer2:0,cresMs:0,cresSens:.5,frzLevel:0,frzMove:.35,frzFade:.8,
   h1Mix:0,h2Mix:0,h1Int:-12,h2Int:7,synMix:0,synType:0,synOct:0};
 
@@ -584,10 +531,10 @@ const PROTECT_TOL=0.03,NOTE_MAX_H=4,GEN_MAX_H=8;
 const $=id=>document.getElementById(id);
 const micBtn=$("micBtn"),micBtnLabel=$("micBtnLabel"),liveBadge=$("liveBadge"),liveDot=$("liveDot"),liveText=$("liveText");
 const notePill=$("notePill"),vuBar=$("vuBar"),gainEl=$("gain"),gainVal=$("gainVal");
-const pedalList=$("pedalList"),legacyList=$("legacyList"),visCanvas=$("visCanvas"),visCtx=visCanvas.getContext("2d");
+const pedalList=$("pedalList"),visCanvas=$("visCanvas"),visCtx=visCanvas.getContext("2d");
 const visCard=$("visCard"),glCanvas=$("glCanvas"),visLabel=$("visLabel"),visRetroBtn=$("visRetroBtn"),visMilkBtn=$("visMilkBtn");
 const mediaBtns=[$("mediaPrev"),$("mediaPlay"),$("mediaNext")],monitorBtn=$("monitorBtn");
-const freezeBar=$("freezeBar"),freezeBtn=$("freezeBtn"),freezeLabel=$("freezeLabel"),clearBtn=$("clearBtn");
+const freezeBar=$("freezeBar");
 const frzBtn=$("frzBtn"),frzLabel=$("frzLabel"),frzClearBtn=$("frzClearBtn");
 const fbSummary=$("fbSummary"),specCanvas=$("specCanvas"),specCtx=specCanvas.getContext("2d");
 const autoFbBtn=$("autoFbBtn"),fbThresh=$("fbThresh"),fbThreshVal=$("fbThreshVal"),notchesWrap=$("notchesWrap");
@@ -598,7 +545,7 @@ const resetBtn=$("resetBtn"),themeToggle=$("themeToggle"),themeIcon=$("themeIcon
 let audioCtx=null,stream=null,workletNode=null,inputGain=null,analyserNode=null,outAnalyser=null,notchSlots=[];
 let nativeDryGain=null,nativeWetGain=null,nativeDelay=null,nativeFeedback=null,nativeOutput=null;
 let useWorklet=false,rafDraw=null,fbTimer=null;
-let frozen=false,frzActive=false,holdOn=false,freezeUiLockUntil=0,protNotes=[],protGen=[],currentNoteHz=0;
+let frzActive=false,holdOn=false,freezeUiLockUntil=0,protNotes=[],protGen=[],currentNoteHz=0;
 let notchFilters=[],notchSeq=0,fbCands=[];
 
 // ── HELPERS
@@ -647,8 +594,6 @@ function applyI18n(){
   document.documentElement.lang=LANG;
   $("labelGain").textContent=T.volume;
   $("titlePedals").textContent=T.pedals;
-  $("titleLegacy").textContent=T.legacy;
-  clearBtn.textContent=T.clear;
   frzClearBtn.textContent=T.clear;
   $("labelAutoFb").textContent=T.autoFb;
   $("labelSensitivity").textContent=T.sensitivity;
@@ -686,11 +631,6 @@ const PEDAL_ICONS={
   freeze:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3"/>',
   harmony:'<path d="M3 19h18M3 13h18M3 7h18"/><circle cx="7" cy="19" r="2"/><circle cx="12" cy="13" r="2"/><circle cx="17" cy="7" r="2"/>',
   synth:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M8 13v6M12 13v6M16 13v6"/>',
-  shimmer:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
-  swell:'<path d="M3 12 21 5M3 12l18 7"/>',
-  sub:'<path d="M2 10c2.5-5 5-5 7.5 0s5 5 7.5 0 3.5-2.5 5-1.5"/><path d="M12 15v6M9 18.5l3 3 3-3"/>',
-  strings:'<path d="M8 3v18M11 3v18M14 3v18M17 3v18M4 15 20 9"/>',
-  pad:'<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/>',
 };
 const pedalEls={};
 function setFill(inp){
@@ -699,7 +639,7 @@ function setFill(inp){
 }
 document.addEventListener("input",e=>{if(e.target?.type==="range")setFill(e.target);});
 function buildPedals(){
-  pedalList.replaceChildren();legacyList.replaceChildren();
+  pedalList.replaceChildren();
   for(const id of PEDAL_IDS){
     const p=PEDALS[id],ps=state.pedals[id],r={vals:{},inputs:{}};
     r.item=el("div","acc");
@@ -752,7 +692,7 @@ function buildPedals(){
       r.vals[k.k]=val;r.inputs[k.k]=inp;
     }
     r.item.append(head,r.body);
-    (LEGACY.has(id)?legacyList:pedalList).append(r.item);
+    pedalList.append(r.item);
     pedalEls[id]=r;
   }
 }
@@ -777,10 +717,8 @@ function renderPedal(id){
 }
 function renderPedals(){
   for(const id of PEDAL_IDS)renderPedal(id);
-  const pad=pedalActive("pad"),frz=pedalActive("freeze");
-  freezeBar.hidden=!pad&&!frz;
-  $("padRow").hidden=!pad;$("frzRow").hidden=!frz;
-  freezeBtn.disabled=clearBtn.disabled=frzBtn.disabled=frzClearBtn.disabled=!workletNode;
+  freezeBar.hidden=!pedalActive("freeze");
+  frzBtn.disabled=frzClearBtn.disabled=!workletNode;
 }
 function renderGlobals(){
   gainVal.textContent=`${state.gain.toFixed(1)}×`;
@@ -804,7 +742,6 @@ function togglePedal(id){
   if(!pedalAvailable(id))return;
   const ps=state.pedals[id];
   ps.on=!ps.on;
-  if(id==="pad"&&!ps.on)clearFreeze();
   if(id==="freeze"&&!ps.on)clearGrainFreeze();
   if(id==="echo"&&!ps.on)holdOn=false;
   saveState();renderPedals();sendParams();
@@ -976,9 +913,6 @@ mediaBtns.forEach(b=>b.addEventListener("click",async()=>{
   }catch(e){console.warn("MediaControl:",e);}
 }));
 function updateFreezeUI(){
-  freezeBtn.classList.toggle("on",frozen);
-  freezeBtn.setAttribute("aria-pressed",String(frozen));
-  freezeLabel.textContent=frozen?T.padMore:T.padBtn;
   frzBtn.classList.toggle("on",frzActive);
   frzBtn.setAttribute("aria-pressed",String(frzActive));
   frzLabel.textContent=frzActive?T.freezeMore:T.freeze;
@@ -1123,7 +1057,7 @@ function teardownGraph(){
   workletNode=nativeOutput=nativeDryGain=nativeWetGain=nativeDelay=nativeFeedback=analyserNode=outAnalyser=inputGain=null;
   notchSlots=[];
   visHist.fill(0);renderVisMode();
-  frozen=false;frzActive=false;holdOn=false;protNotes=[];protGen=[];fbCands=[];setNote(0);updateFreezeUI();
+  frzActive=false;holdOn=false;protNotes=[];protGen=[];fbCands=[];setNote(0);updateFreezeUI();
 }
 function buildGraph(){
   inputGain=audioCtx.createGain();inputGain.gain.value=1;
@@ -1164,12 +1098,7 @@ function onWorkletMessage(e){
   protNotes=Array.isArray(m.notes)?m.notes:[];
   protGen=Array.isArray(m.gen)?m.gen:[];
   setNote(m.hz>0?m.hz:0);
-  if(performance.now()>=freezeUiLockUntil){
-    let changed=false;
-    if(m.frozen!==frozen){frozen=m.frozen;changed=true;}
-    if(typeof m.frz==="boolean"&&m.frz!==frzActive){frzActive=m.frz;changed=true;}
-    if(changed)updateFreezeUI();
-  }
+  if(performance.now()>=freezeUiLockUntil&&typeof m.frz==="boolean"&&m.frz!==frzActive){frzActive=m.frz;updateFreezeUI();}
 }
 
 // ── MIC
@@ -1452,17 +1381,6 @@ fbThresh.addEventListener("input",()=>{state.fbSens=Number(fbThresh.value);fbCan
 monitorBtn.addEventListener("click",()=>{state.monitor=!state.monitor;renderAll();sendParams();saveState();logEvent(`MONITOR ${state.monitor}`);});
 trackGateEl.addEventListener("input",()=>{state.trackGate=Number(trackGateEl.value);renderGlobals();sendParams();saveState();});
 autoFbBtn.addEventListener("click",()=>{state.autoFb=!state.autoFb;fbCands=[];renderGlobals();saveState();});
-freezeBtn.addEventListener("click",()=>{
-  if(!workletNode)return;
-  workletNode.port.postMessage({cmd:"freeze"});
-  frozen=true;freezeUiLockUntil=performance.now()+200;updateFreezeUI();
-  logEvent("FREEZE");
-});
-function clearFreeze(){
-  workletNode?.port.postMessage({cmd:"clear"});
-  frozen=false;freezeUiLockUntil=performance.now()+200;updateFreezeUI();
-}
-clearBtn.addEventListener("click",()=>{clearFreeze();logEvent("FREEZE clear");});
 frzBtn.addEventListener("click",()=>{
   if(!workletNode)return;
   workletNode.port.postMessage({cmd:"frz"});
@@ -1483,7 +1401,7 @@ resetBtn.addEventListener("click",()=>{
   if(!confirm(T.resetConfirm))return;
   state.gain=DEFAULTS.gain;state.pedals=defaultPedals();state.selected="echo";
   state.fbSens=DEFAULTS.fbSens;state.trackGate=DEFAULTS.trackGate;state.autoFb=DEFAULTS.autoFb;state.monitor=false;
-  clearFreeze();clearGrainFreeze();holdOn=false;clearNotches();renderAll();sendParams();saveState();
+  clearGrainFreeze();holdOn=false;clearNotches();renderAll();sendParams();saveState();
   logEvent("RESET");
 });
 // Tap = narrow notch at that frequency; drag horizontally = cut the whole selected band.
