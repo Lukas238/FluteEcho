@@ -1,0 +1,5 @@
+Simpler app: only Echo, Freeze and Harmonizer remain, plus the improved anti-feedback.
+Freeze can now cycle a single frozen note through slow chord progressions over a fixed bass (6 modal cycles, adjustable chord length and transition).
+Harmonizer uses interval dials, with safe intervals marked.
+New visualizer with 7 views (terrain, spectrum, radial, orbit, oscilloscope, 3D city, 3D ocean): tap left/centre/right for previous/random/next; toggle it from the title bar.
+Microphone settings for external mics: input selector, input gain, low cut, gate, limiter, phone auto gain and a lavalier preset, saved per mic.
