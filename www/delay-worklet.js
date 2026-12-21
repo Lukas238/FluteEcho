@@ -357,6 +357,161 @@ class YinTracker {
   }
 }
 
+// Tanpura-style drone: additive voices (harmonics via the Chebyshev sine recurrence) with a slow
+// "jivari" sweep of the upper harmonics and staggered re-plucks. Synthesized, so it never needs
+// pitch tracking; ducks a few dB while the flute plays so intonation stays audible.
+const DRONE_VOICINGS = [[0, 7, 12], [0, 7, 12, 24], [0, 7, 14], [0, 5, 12]]; // 1-5-8, 1-5-8-8, 1-5-9, 1-4-8
+const DRONE_HARM = 10;
+class Drone {
+  constructor() {
+    this.voices = [];
+    this.tonicHz = 146.83; this.voicing = 1; this.move = 0.3; this.duckDb = 4.5;
+    this.duck = 1; this.duckA = timeCoef(0.08); this.duckR = timeCoef(0.6);
+    this.pluckT = 0; this.next = 0;
+    this.build();
+  }
+  build() {
+    this.voices = DRONE_VOICINGS[this.voicing].map((s, k) => {
+      const hz = this.tonicHz * Math.pow(2, s / 12);
+      // Two slightly detuned oscillators per string, each a unit phasor rotated every sample (no sin/cos).
+      const osc = [-1.5, 1.5].map(c => {
+        const w = TAU * hz * Math.pow(2, c / 1200) / sampleRate, a = TAU * Math.random();
+        return { c: Math.cos(a), s: Math.sin(a), rc: Math.cos(w), rs: Math.sin(w) };
+      });
+      return {
+        hz, osc, pl: 1, w: null, jv: Math.random(), jvInc: (0.05 + 0.04 * k) / sampleRate,
+        gain: k === 0 ? 0.5 : s >= 24 ? 0.2 : 0.32,
+      };
+    });
+    this.plDecay = Math.exp(-1 / (0.9 * sampleRate));
+  }
+  set(tonicHz, voicing) {
+    if (Math.abs(tonicHz / this.tonicHz - 1) < 1e-6 && voicing === this.voicing) return;
+    this.tonicHz = tonicHz; this.voicing = voicing; this.build();
+  }
+  // Sum of harmonics 1..N of a phasor (sin θ from s, 2cos θ from c) weighted by `w`.
+  partials(o, w) {
+    const c2 = 2 * o.c;
+    let a = 0, b = o.s, sum = 0;
+    for (let h = 0; h < DRONE_HARM; h++) { sum += b * w[h]; const nx = c2 * b - a; a = b; b = nx; }
+    return sum;
+  }
+  process(playing) {
+    const sr = sampleRate, mv = this.move;
+    const tgt = playing ? Math.pow(10, -this.duckDb / 20) : 1;
+    this.duck += (tgt < this.duck ? this.duckA : this.duckR) * (tgt - this.duck);
+    // Re-pluck one string every ~1.3 s in turn (Pa-Sa-Sa-Sa feel); Movement sets how pronounced.
+    if (++this.pluckT >= 1.3 * sr) { this.pluckT = 0; this.next = (this.next + 1) % this.voices.length; this.voices[this.next].pl = 1 + this.move * 0.5; }
+    const refresh = (this.pluckT & 63) === 0;
+    let L = 0, R = 0;
+    for (let k = 0; k < this.voices.length; k++) {
+      const v = this.voices[k];
+      v.pl = 1 + (v.pl - 1) * this.plDecay;
+      v.jv += v.jvInc; if (v.jv >= 1) v.jv -= 1;
+      if (refresh || !v.w) {
+        // Jivari: a bump of emphasis wandering over harmonics 3..8, on a 0.62-per-harmonic tilt.
+        const peak = 3 + 5 * mv * (0.5 + 0.5 * Math.sin(TAU * v.jv));
+        v.w ||= new Float32Array(DRONE_HARM);
+        for (let h = 0; h < DRONE_HARM; h++) { const d = (h + 1 - peak) / 1.6; v.w[h] = Math.pow(0.62, h) * (1 + 1.5 * Math.exp(-d * d)); }
+      }
+      let y = 0;
+      for (const o of v.osc) {
+        const c = o.c * o.rc - o.s * o.rs, s = o.c * o.rs + o.s * o.rc;
+        // Renormalize so rounding never makes the phasor grow or shrink.
+        const nr = 1.5 - 0.5 * (c * c + s * s); o.c = c * nr; o.s = s * nr;
+        y += this.partials(o, v.w) * 0.5;
+      }
+      y *= v.gain * v.pl * 0.3;
+      L += y * (k & 1 ? 0.8 : 1); R += y * (k & 1 ? 1 : 0.8);
+    }
+    this.outL = L * this.duck; this.outR = R * this.duck;
+  }
+}
+
+// Rhythmic tremolo/gate locked to a tempo. Patterns are 16 (or 12, triplets) steps per 4/4 bar;
+// each hit opens a pulse lasting half the gap to the next hit. Softness morphs square → sine.
+const PULSE_PATTERNS = [
+  "x...x...x...x...", "x.x.x.x.x.x.x.x.", "xxxxxxxxxxxx", "xxxxxxxxxxxxxxxx", "x..x..x..x..x..x", "x.xxx.xxx.xxx.xx",
+];
+class Pulse {
+  constructor() {
+    this.bpm = 90; this.pattern = 1; this.depth = 0.8; this.soft = 0.3;
+    this.pos = 0; this.g = 1; this.gA = timeCoef(0.002);
+    this.setPattern(1);
+  }
+  setPattern(k) {
+    this.pattern = clamp(k | 0, 0, PULSE_PATTERNS.length - 1);
+    const p = PULSE_PATTERNS[this.pattern], n = p.length, hits = [];
+    for (let i = 0; i < n; i++) if (p[i] === "x") hits.push(i);
+    this.steps = n;
+    this.gap = new Float32Array(n).fill(0); this.start = new Int16Array(n).fill(-1);
+    // For each step, remember which hit it belongs to and how long that hit's pulse spans.
+    for (let h = 0; h < hits.length; h++) {
+      const a = hits[h], b = h + 1 < hits.length ? hits[h + 1] : hits[0] + n, span = b - a;
+      for (let s = a; s < b; s++) { this.start[s % n] = a; this.gap[s % n] = span; }
+    }
+  }
+  process() {
+    const bar = 4 * 60 / this.bpm * sampleRate;
+    this.pos += 1; if (this.pos >= bar) this.pos -= bar;
+    const stepF = this.pos / bar * this.steps, s = Math.floor(stepF);
+    let rel = stepF - this.start[s]; if (rel < 0) rel += this.steps;
+    const p = rel / this.gap[s];
+    const sq = p < 0.5 ? 1 : 0, sn = 0.5 + 0.5 * Math.cos(TAU * p);
+    const target = 1 - this.depth * (1 - ((1 - this.soft) * sq + this.soft * sn));
+    this.g += this.gA * (target - this.g);
+    return this.g;
+  }
+}
+
+// Single tape loop that wears out (Frippertronics / Basinski): every pass loses level and highs and
+// picks up wow, so it never builds up feedback. One button: record → close & overdub → toggle overdub.
+const TAPE_MAX_SEC = 30;
+class TapeLoop {
+  constructor() {
+    this.buf = new Float32Array(Math.round(TAPE_MAX_SEC * sampleRate));
+    this.len = 0; this.pos = 0; this.rec = false; this.od = false; this.play = false;
+    this.wear = 0.3; this.wow = 0.3; this.speed = 1; this.level = 0.8;
+    this.lp = 0; this.wowPh = 0; this.flPh = 0; this.gain = 0; this.gA = timeCoef(0.02); this.clearing = false;
+  }
+  press() {
+    if (this.rec) {
+      this.rec = false; this.len = Math.max(Math.round(0.2 * sampleRate), this.pos);
+      const xf = Math.min(Math.round(0.01 * sampleRate), this.len >> 2);
+      for (let i = 0; i < xf; i++) { const g = i / xf; this.buf[i] *= g; this.buf[this.len - 1 - i] *= g; }
+      this.pos = 0; this.play = true; this.od = true; this.clearing = false;
+    } else if (this.len === 0) { this.rec = true; this.pos = 0; this.gain = 1; this.clearing = false; }
+    else if (!this.play) { this.play = true; this.od = false; this.clearing = false; }
+    else this.od = !this.od;
+  }
+  clear() { if (this.rec) { this.rec = false; this.len = 0; } else this.clearing = true; this.od = false; }
+  process(x) {
+    if (this.rec) {
+      this.buf[this.pos++] = x;
+      if (this.pos >= this.buf.length) this.press();
+      return 0;
+    }
+    if (this.len === 0) return 0;
+    this.gain += this.gA * ((this.play && !this.clearing ? 1 : 0) - this.gain);
+    if (this.clearing && this.gain < 1e-4) { this.len = 0; this.play = false; this.clearing = false; return 0; }
+    if (!this.play) return 0;
+    const sr = sampleRate, len = this.len;
+    this.wowPh += 0.45 / sr; if (this.wowPh >= 1) this.wowPh -= 1;
+    this.flPh += 7 / sr; if (this.flPh >= 1) this.flPh -= 1;
+    const wob = this.wow * (0.004 * Math.sin(TAU * this.wowPh) + 0.0007 * Math.sin(TAU * this.flPh)) * sr;
+    let rp = this.pos - wob; rp = ((rp % len) + len) % len;
+    const i0 = Math.floor(rp), fr = rp - i0, i1 = i0 + 1 >= len ? 0 : i0 + 1;
+    const y = this.buf[i0] + (this.buf[i1] - this.buf[i0]) * fr;
+    // Wear: each pass multiplies by `pass` and a gentle low-pass, applied as the head writes back.
+    const pass = 1 - 0.45 * this.wear, lpA = onePoleCoef(16000 - 13000 * this.wear);
+    const wi = Math.floor(this.pos) % len;
+    this.lp += lpA * (this.buf[wi] - this.lp);
+    this.buf[wi] = Math.min(pass, 0.92) * this.lp + (this.od ? x : 0);
+    this.pos += this.speed; if (this.pos >= len) this.pos -= len; else if (this.pos < 0) this.pos += len;
+    return y * this.gain * this.level;
+  }
+}
+
 class MicDelayProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -373,8 +528,8 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.delayA = timeCoef(0.08);
 
     // Mix targets (t) and per-block smoothed values (m) to avoid zipper noise.
-    this.t = { dry: 0, wet: 0, fb: 0.35, space: 0, frz: 0, h1: 0, h2: 0 };
-    this.m = { dry: 0, wet: 0, fb: 0.35, space: 0, frz: 0, h1: 0, h2: 0 };
+    this.t = { dry: 0, wet: 0, fb: 0.35, space: 0, frz: 0, h1: 0, h2: 0, drone: 0, pulse: 0, tape: 0 };
+    this.m = { dry: 0, wet: 0, fb: 0.35, space: 0, frz: 0, h1: 0, h2: 0, drone: 0, pulse: 0, tape: 0 };
     this.trackGate = dbToLin(-36);
 
     this.lvl = 0; this.lvlA = timeCoef(0.012);
@@ -387,6 +542,7 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     this.hall = new HallShimmer();
     this.frz = new GrainFreeze(); this.frzNotes = []; this.pendingGrainFreeze = false; this.cycTonic = 0;
     this.h1 = new PitchShifter(0.5, 40); this.h2 = new PitchShifter(1.5, 40);
+    this.drone = new Drone(); this.pulse = new Pulse(); this.pulseDest = 0; this.tape = new TapeLoop();
     this.blocks = 0;
 
     this.port.onmessage = (e) => {
@@ -418,6 +574,21 @@ class MicDelayProcessor extends AudioWorkletProcessor {
       if (typeof p.h2Mix === "number") this.t.h2 = clamp(p.h2Mix, 0, 1);
       if (typeof p.h1Int === "number") this.h1.setRatio(Math.pow(2, clamp(p.h1Int, -24, 24) / 12));
       if (typeof p.h2Int === "number") this.h2.setRatio(Math.pow(2, clamp(p.h2Int, -24, 24) / 12));
+      if (typeof p.droneLevel === "number") this.t.drone = clamp(p.droneLevel, 0, 1);
+      if (typeof p.droneHz === "number") this.drone.set(clamp(p.droneHz, 50, 1000), clamp((p.droneVoicing ?? this.drone.voicing) | 0, 0, DRONE_VOICINGS.length - 1));
+      if (typeof p.droneMove === "number") this.drone.move = clamp(p.droneMove, 0, 1);
+      if (typeof p.droneDuck === "number") this.drone.duckDb = clamp(p.droneDuck, 0, 12);
+      if (typeof p.pulseDepth === "number") this.t.pulse = clamp(p.pulseDepth, 0, 1);
+      if (typeof p.pulseBpm === "number") this.pulse.bpm = clamp(p.pulseBpm, 30, 240);
+      if (typeof p.pulsePattern === "number" && (p.pulsePattern | 0) !== this.pulse.pattern) this.pulse.setPattern(p.pulsePattern);
+      if (typeof p.pulseSoft === "number") this.pulse.soft = clamp(p.pulseSoft, 0, 1);
+      if (typeof p.pulseDest === "number") this.pulseDest = clamp(p.pulseDest | 0, 0, 3);
+      if (typeof p.tapeLevel === "number") this.t.tape = clamp(p.tapeLevel, 0, 1);
+      if (typeof p.tapeWear === "number") this.tape.wear = clamp(p.tapeWear, 0, 1);
+      if (typeof p.tapeWow === "number") this.tape.wow = clamp(p.tapeWow, 0, 1);
+      if (typeof p.tapeSpeed === "number") this.tape.speed = [0.5, 1, -1][clamp(p.tapeSpeed | 0, 0, 2)];
+      if (p.cmd === "tape") this.tape.press();
+      if (p.cmd === "tapeClear") this.tape.clear();
     };
   }
 
@@ -462,12 +633,17 @@ class MicDelayProcessor extends AudioWorkletProcessor {
     const frzActive = this.frz.active, f = this.frz;
     if (!f.anyOn) { this.frzNotes.length = 0; this.cycTonic = 0; }
     for (const hz of this.frzNotes) gen.push(hz);
+    // The drone's own notes must never be mistaken for feedback.
+    if (this.m.drone > 0.01) for (const v of this.drone.voices) gen.push(v.hz);
     let cyc = null;
     if (f.cycActive) {
       if (this.cycTonic > 0) for (const v of f.voices) gen.push(this.cycTonic * v.sets[v.cur].rate);
       cyc = { step: f.step, n: f.steps.length, left: (f.stepLen(f.step) - f.stepT) / sampleRate, tonic: this.cycTonic };
     }
-    this.port.postMessage({ type: "status", hz: this.noteHz, frz: frzActive, notes, gen, cyc });
+    const tp = this.tape;
+    const tape = { st: tp.rec ? "rec" : tp.len === 0 || tp.clearing ? "empty" : !tp.play ? "stop" : tp.od ? "od" : "play",
+      p: tp.len && !tp.rec ? tp.pos / tp.len : 0, sec: (tp.rec ? tp.pos : tp.len) / sampleRate };
+    this.port.postMessage({ type: "status", hz: this.noteHz, frz: frzActive, notes, gen, cyc, tape });
   }
 
   process(inputs, outputs) {
@@ -541,14 +717,26 @@ class MicDelayProcessor extends AudioWorkletProcessor {
 
       const hv1 = harmOn ? this.h1.process(flute) * m.h1 : 0;
       const hv2 = harmOn ? this.h2.process(flute) * m.h2 : 0;
-      const frzOut = m.frz > 1e-4 ? this.frz.process() * m.frz : 0;
+      const pg = m.pulse > 1e-4 ? 1 - m.pulse * (1 - this.pulse.process()) : 1, pd = this.pulseDest;
+      const frzOut = m.frz > 1e-4 ? this.frz.process() * m.frz * (pd === 1 ? pg : 1) : 0;
       const fx = echo + frzOut;
 
       // Send-style: lowering Space lets the tail ring out instead of cutting it.
       this.hall.process((flute + echo + hv1 + hv2 + frzOut) * m.space);
       // Direct flute only when monitoring is on; with every pedal off and no monitor the output is silent.
-      const L = flute * dryLevel + fx + hv1 + hv2 * 0.6 + this.hall.outL;
-      const R = flute * dryLevel + fx + hv1 * 0.6 + hv2 + this.hall.outR;
+      let L = flute * dryLevel + fx + hv1 + hv2 * 0.6 + this.hall.outL;
+      let R = flute * dryLevel + fx + hv1 * 0.6 + hv2 + this.hall.outR;
+      // The tape records what you hear (flute + effects), never the drone or itself.
+      if (m.tape > 1e-4 || this.tape.rec) {
+        const ty = this.tape.process(flute * (1 - dryLevel) + (L + R) * 0.5) * m.tape * (pd === 3 ? pg : 1);
+        L += ty; R += ty;
+      }
+      if (m.drone > 1e-4) {
+        this.drone.process(this.inOn);
+        const dg = m.drone * (pd === 2 ? pg : 1);
+        L += this.drone.outL * dg; R += this.drone.outR * dg;
+      }
+      if (pd === 0) { L *= pg; R *= pg; }
 
       outL[i] = softClip(L * this.outVol);
       if (outR) outR[i] = softClip(R * this.outVol);
